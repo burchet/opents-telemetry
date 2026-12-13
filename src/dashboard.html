@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>OpenTS telemetry</title>
+<style>
+:root { color-scheme: light dark; --page: #f9f9f9; --surface: #fff; --ink: #191919; --soft: #666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --s0: #257de0; --s1: #f47230; --s2: #00b894; --s3: #f2a600; --s4: #ee7fac; --s5: #008a17; --s6: #6a4ce2; --s7: #ec4647; }
+@media (prefers-color-scheme: dark) { :root { --page: #0b0b0b; --surface: #191919; --ink: #efefef; --soft: #9c9c9c; --grid: #303030; --axis: #474747;
+  --s0: #338ced; --s1: #e76624; --s2: #00a888; --s3: #d28e05; --s4: #e24d8b; --s5: #0aac23; --s6: #9887ef; --s7: #eb6263; } }
+body { margin: 0; padding: 20px; background: var(--page); color: var(--ink); font: 14px system-ui, sans-serif; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2 { font-size: 14px; margin: 0 0 8px; }
+#status { color: var(--soft); margin-bottom: 16px; }
+main { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
+section { background: var(--surface); border-radius: 8px; padding: 14px; min-width: 0; }
+.wide { grid-column: 1 / -1; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--soft); font-weight: 500; }
+th:first-child, td:first-child, td:last-child, th:last-child { text-align: left; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--soft); margin-bottom: 6px; }
+svg { display: block; width: 100%; height: auto; }
+svg text { fill: var(--soft); font-size: 11px; }
+.plot { position: relative; }
+.tip { position: absolute; top: 8px; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 8px; display: none; }
+#events { list-style: none; margin: 0; padding: 0; height: 300px; overflow-y: auto; }
+#events li { padding: 3px 0; }
+#events time { color: var(--soft); margin-right: 8px; }
+</style>
+<h1>OpenTS telemetry</h1>
+<div id="status">Waiting for the game.</div>
+<main>
+  <section class="wide"><h2>Players</h2><table id="players"></table></section>
+  <section><h2>Credits</h2><div class="legend"></div><div class="plot" data-field="credits"></div></section>
+  <section><h2>Credits harvested</h2><div class="legend"></div><div class="plot" data-field="harvested"></div></section>
+  <section><h2>Army size</h2><div class="legend"></div><div class="plot" data-field="army"></div></section>
+  <section><h2>Map</h2><div class="legend"></div><div id="map"></div></section>
+  <section><h2>Events</h2><ul id="events"></ul></section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const escape = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const clock = frame => { const s = Math.floor(frame / 15); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+let players = [], history = [], match = null, lastEvent = 0;
+
+const active = p => !['Neutral', 'Special'].includes(p.side) && (p.buildings + p.infantry + p.units + p.aircraft > 0 || p.credits_harvested > 0);
+const shown = () => players.filter(active).slice(0, 8);
+const color = id => `var(--s${players.findIndex(p => p.id === id) % 8})`;
+const nameOf = id => players.find(p => p.id === id)?.name ?? `House ${id}`;
+
+function drawPlayers() {
+  const head = ['Player', 'Credits', 'Harvested', 'Spent', 'Power', 'Buildings', 'Infantry', 'Units', 'Aircraft', 'Kills', 'Losses', 'Building now'];
+  $('#players').innerHTML = `<tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>` + shown().map(p => {
+    const now = p.production.map(x => `${escape(x.name)} ${Math.round(x.progress * 100)}%`).join(', ');
+    const cells = [p.credits, p.credits_harvested, p.credits_spent].map(n => n.toLocaleString('en'));
+    return `<tr><td><span class="key" style="background:${color(p.id)}"></span>${escape(p.name)} (${escape(p.side)})${p.defeated ? ', defeated' : ''}</td>` +
+      [...cells, `${p.power} / ${p.power_drain}`, p.buildings, p.infantry, p.units, p.aircraft, p.units_killed + p.buildings_killed,
+        p.units_lost + p.buildings_lost, now].map(v => `<td>${v}</td>`).join('') + '</tr>';
+  }).join('');
+  const legend = shown().map(p => `<span><span class="key" style="background:${color(p.id)}"></span>${escape(p.name)}</span>`).join('');
+  document.querySelectorAll('.legend').forEach(e => e.innerHTML = legend);
+}
+
+function niceStep(max) {
+  const base = 10 ** Math.floor(Math.log10(max / 4 || 1));
+  return Math.max(1, [1, 2, 5, 10].map(k => k * base).find(s => s * 4 >= max));
+}
+
+function drawChart(box) {
+  const W = 520, H = 200, L = 48, R = 10, T = 8, B = 22, field = box.dataset.field;
+  const ids = shown().map(p => p.id);
+  if (history.length < 2) { box.innerHTML = '<p style="color:var(--soft)">Collecting data.</p>'; return; }
+  const values = history.map(h => Object.fromEntries(h.players.map(p => [p.id, p[field]])));
+  const max = Math.max(1, ...values.flatMap(v => ids.map(id => v[id] ?? 0)));
+  const step = niceStep(max), top = Math.ceil(max / step) * step;
+  const first = history[0].frame, span = history.at(-1).frame - first || 1;
+  const x = f => L + (f - first) / span * (W - L - R), y = v => H - B - v / top * (H - T - B);
+  let out = '';
+  for (let v = 0; v <= top; v += step)
+    out += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(${v ? '--grid' : '--axis'})"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${top >= 10000 ? v / 1000 + 'K' : v.toLocaleString('en')}</text>`;
+  for (const t of [0, .5, 1])
+    out += `<text x="${x(first + span * t)}" y="${H - 5}" text-anchor="${['start', 'middle', 'end'][t * 2]}">${clock(first + span * t)}</text>`;
+  for (const id of ids) {
+    const points = history.map((h, i) => values[i][id] === undefined ? '' : `${x(h.frame).toFixed(1)},${y(values[i][id]).toFixed(1)}`).join(' ');
+    out += `<polyline points="${points}" fill="none" stroke="${color(id)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  if (!box.firstElementChild?.matches('svg')) box.innerHTML = `<svg viewBox="0 0 ${W} ${H}"></svg><div class="tip"></div>`;
+  const [svg, tip] = box.children;
+  svg.innerHTML = out + `<line class="cross" y1="${T}" y2="${H - B}" stroke="var(--axis)" visibility="hidden"/>`;
+  svg.onpointermove = e => {
+    const r = svg.getBoundingClientRect(), f = first + ((e.clientX - r.left) / r.width * W - L) / (W - L - R) * span;
+    const i = history.reduce((best, h, k) => Math.abs(h.frame - f) < Math.abs(history[best].frame - f) ? k : best, 0);
+    const at = x(history[i].frame), line = svg.querySelector('.cross');
+    line.setAttribute('x1', at); line.setAttribute('x2', at); line.setAttribute('visibility', 'visible');
+    tip.innerHTML = clock(history[i].frame) + ids.map(id => `<br><span class="key" style="background:${color(id)}"></span>${escape(nameOf(id))}: ${(values[i][id] ?? 0).toLocaleString('en')}`).join('');
+    tip.style.display = 'block';
+    tip.style.left = at < W / 2 ? `${at / W * 100 + 2}%` : 'auto';
+    tip.style.right = at < W / 2 ? 'auto' : `${100 - at / W * 100 + 2}%`;
+  };
+  svg.onpointerleave = () => { tip.style.display = 'none'; svg.querySelector('.cross').setAttribute('visibility', 'hidden'); };
+}
+
+// The game draws cells as diamonds.
+function drawMap(objects) {
+  const ids = new Set(shown().map(p => p.id));
+  const dots = objects.filter(o => ids.has(o.house)).map(o => ({ ...o, sx: o.cell[0] - o.cell[1], sy: (o.cell[0] + o.cell[1]) / 2 }));
+  if (!dots.length) return;
+  const xs = dots.map(d => d.sx), ys = dots.map(d => d.sy);
+  const x0 = Math.min(...xs) - 5, y0 = Math.min(...ys) - 5, w = Math.max(...xs) - x0 + 5, h = Math.max(...ys) - y0 + 5;
+  const r = Math.max(w, h) / 110;
+  $('#map').innerHTML = `<svg viewBox="${x0} ${y0} ${w} ${h}" style="max-height:300px">` + dots.map(d => {
+    const tip = `<title>${escape(d.name)}, ${escape(nameOf(d.house))}, ${d.health}/${d.max_health}, ${d.mission}</title>`;
+    const look = `fill="${color(d.house)}" stroke="var(--surface)" stroke-width="${r / 4}"`;
+    return d.kind === 'building' ? `<rect x="${d.sx - r}" y="${d.sy - r}" width="${2 * r}" height="${2 * r}" ${look}>${tip}</rect>` : `<circle cx="${d.sx}" cy="${d.sy}" r="${r}" ${look}>${tip}</circle>`;
+  }).join('') + '</svg>';
+}
+
+function addEvents(events) {
+  const words = { created: 'got', removed: 'no longer has', owner_changed: 'took over', defeated: 'is defeated' };
+  for (const e of events) {
+    lastEvent = e.seq;
+    const item = document.createElement('li');
+    item.innerHTML = `<time>${clock(e.frame)}</time><span class="key" style="background:${color(e.house)}"></span>${escape(nameOf(e.house))} ${words[e.event]} ${escape(e.name ?? '')}`;
+    $('#events').prepend(item);
+  }
+  while ($('#events').children.length > 200) $('#events').lastChild.remove();
+}
+
+const load = path => fetch(path).then(r => r.json());
+async function refresh() {
+  if (!players.length) return;
+  history = await load('/history');
+  document.querySelectorAll('.plot').forEach(drawChart);
+  drawMap(await load('/objects'));
+  addEvents(await load(`/events?since=${lastEvent}`));
+}
+
+const stream = new EventSource('/stream');
+stream.onmessage = m => {
+  const s = JSON.parse(m.data);
+  if (!s.supported) { $('#status').textContent = 'This Game.exe build is not supported.'; return; }
+  if (!s.players) return;
+  if (s.match !== match) { match = s.match; $('#events').textContent = ''; }
+  const first = !players.length;
+  // Computer players share one name.
+  players = s.players.map(p => ({ ...p, name: p.human ? p.name : `${p.name} ${p.id + 1}` }));
+  const live = s.in_game && s.age_ms < 1500;
+  $('#status').textContent = `${s.title || s.map}, ${clock(s.frame)}, ${live ? 'live' : 'paused'}`;
+  drawPlayers();
+  if (first) refresh();
+};
+stream.onerror = () => { $('#status').textContent = 'The game is not running.'; };
+setInterval(() => refresh().catch(() => {}), 2000);
+</script>
+</html>

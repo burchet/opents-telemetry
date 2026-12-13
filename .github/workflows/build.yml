@@ -1,0 +1,31 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 20
+    steps:
+      - name: Install tools
+        run: pacman -Syu --noconfirm --needed git make python llvm mingw-w64-gcc github-cli
+      - uses: actions/checkout@v7
+      - name: Build against the newest OpenTS release
+        run: make package BOX=
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: opents-telemetry
+          path: build/telemetry-*.zip
+          if-no-files-found: error

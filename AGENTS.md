@@ -19,5 +19,5 @@
 - Commit only as burchet.
 - Comments have at most 7 words, function names 4, messages 10.
 - The repo is private. Use the burchet `gh` profile:
-  `env -u GITHUB_TOKEN GH_CONFIG_DIR=~/.config/gh-burchet gh …`. Plain `git push` already uses it.
+  `env -u GITHUB_TOKEN GH_CONFIG_DIR=$HOME/.config/gh-burchet gh …`. Plain `git push` already uses it.
 - Never put real names, personal paths or Claude session links in commits or files.

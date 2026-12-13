@@ -1,4 +1,5 @@
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 
 #include <atomic>
@@ -10,7 +11,7 @@
 
 namespace {
 
-constexpr int MAX_CLIENTS = 16;
+constexpr int MAX_CLIENTS = 32;
 std::atomic<int> clients{0};
 
 bool send_all(SOCKET s, const std::string &data) {
@@ -44,6 +45,25 @@ void send_stream(SOCKET s, const std::string &query) {
     } while (send_all(s, "data: " + chosen_state(query, "players") + "\n\n"));
 }
 
+// Covers home networks and this machine.
+bool address_private(unsigned long ip) {
+    return ip >> 24 == 127 || ip >> 24 == 10 || ip >> 20 == 0xAC1 || ip >> 16 == 0xC0A8 || ip >> 16 == 0xA9FE || ip >> 22 == 0x191;
+}
+
+bool local_only() {
+    char setting[8] = "";
+    GetEnvironmentVariableA("OPENTS_TELEMETRY_LAN", setting, sizeof setting);
+    return setting[0] == '0';
+}
+
+// Public websites cannot use these names.
+bool name_allowed(const std::string &host) {
+    if (host.find('.') == std::string::npos) return !host.empty();
+    for (const char *suffix : {".local", ".lan", ".home.arpa", ".internal", ".fritz.box"})
+        if (host.ends_with(suffix)) return true;
+    return false;
+}
+
 // Stops websites using DNS rebinding.
 bool host_allowed(const std::string &request) {
     std::string lower;
@@ -52,7 +72,9 @@ bool host_allowed(const std::string &request) {
     if (at == std::string::npos) return false;
     at = lower.find_first_not_of(" \t", at + 7);
     std::string host = lower.substr(at, lower.find_first_of(":\r", at) - at);
-    return host == "localhost" || host == "127.0.0.1";
+    if (name_allowed(host)) return true;
+    in_addr ip{};
+    return inet_pton(AF_INET, host.c_str(), &ip) == 1 && address_private(ntohl(ip.s_addr));
 }
 
 void handle_request(SOCKET s) {
@@ -64,7 +86,7 @@ void handle_request(SOCKET s) {
         request.append(buffer, n);
     }
     if (request.compare(0, 4, "GET ") != 0) return send_reply(s, "405 Method Not Allowed", "text/plain", "Use GET.\n");
-    if (!host_allowed(request)) return send_reply(s, "403 Forbidden", "text/plain", "Use localhost.\n");
+    if (!host_allowed(request)) return send_reply(s, "403 Forbidden", "text/plain", "Use the IP address.\n");
 
     std::string path = request.substr(4, request.find(' ', 4) - 4);
     size_t mark = path.find('?');
@@ -111,16 +133,22 @@ void serve_http(unsigned short port) {
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(port);
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_addr.s_addr = htonl(local_only() ? INADDR_LOOPBACK : INADDR_ANY);
     if (bind(server, reinterpret_cast<sockaddr *>(&address), sizeof address) || listen(server, 8)) {
         OutputDebugStringA("Telemetry: port is in use.\n");
         closesocket(server);
         return;
     }
     for (;;) {
-        SOCKET client = accept(server, nullptr, nullptr);
+        sockaddr_in peer{};
+        int size = sizeof peer;
+        SOCKET client = accept(server, reinterpret_cast<sockaddr *>(&peer), &size);
         if (client == INVALID_SOCKET) {
             Sleep(100);
+            continue;
+        }
+        if (!address_private(ntohl(peer.sin_addr.s_addr))) {
+            closesocket(client);
             continue;
         }
         if (++clients > MAX_CLIENTS) {

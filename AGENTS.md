@@ -15,8 +15,11 @@
 - Raise `format` in `recorder.h` when recorded lines change meaning. `report.py` must still read
   old files.
 - `src/dashboard.html` is one file without outside requests. EA owns the game's art, sounds, fonts and logos:
-  draw everything new. Run `font.py` after a glyph change.
+  draw everything new.
+- Keep the page plain: system font, neutral colors, no themed frames. Only the map looks retro.
 - Pass every new enemy value through `secret()` in the page, or fair play leaks it.
+- The server is open to the home network. Keep the private address and `Host` checks in `http.cpp`.
+- `local.mk` holds the own PC for `make remote`. Never commit it.
 - Keep IP addresses out of recordings (`PRIVATE` in `gen_offsets.py`).
 - Build in the arch distrobox. Test with `make test` before `make deploy`.
 - Commit only as burchet.

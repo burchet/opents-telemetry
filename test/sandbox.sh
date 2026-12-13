@@ -17,7 +17,7 @@ for file in "$GAME"/*; do
 done
 # Wine finds DLLs beside the executable.
 rm -f "$BOX/game/Game.exe"
-cp "$GAME/Game.exe" build/version.dll "$BOX/game/"
+cp "$GAME/Game.exe" "${MOD:-build/version.dll}" "$BOX/game/"
 cp test/SPAWN.INI "$BOX/game/SPAWN.INI"
 printf '[Intro]\nPlayIntro=no\n[Options]\nSimulateWhileUnfocused=yes\n[Video]\nScreenWidth=1024\nScreenHeight=768\nFullscreen=no\n' > "$BOX/game/SUN.INI"
 

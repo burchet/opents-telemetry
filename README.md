@@ -10,12 +10,13 @@ make deps     # install MinGW and LLVM in the arch box
 make          # build version.dll and copy it to the game
 make run      # start the game through Steam
 make tui      # follow the game in a terminal
-make serve    # open the web command screen
+make serve    # open the web interface
 make report   # sum up the newest recorded match
 make undeploy # remove the mod
+make remote   # build for a Windows PC and copy it there
 ```
 
-Wine prefers its own `version.dll`. Set this Steam launch option once:
+On Windows the mod needs no further setup. Wine prefers its own `version.dll`. Set this Steam launch option once:
 
 ```
 WINEDLLOVERRIDES="version=n,b" %command%
@@ -23,9 +24,19 @@ WINEDLLOVERRIDES="version=n,b" %command%
 
 Set `OPENTS_TELEMETRY_PORT` to change port 8765.
 
-## Command screen
+`make remote` connects over SSH. Put the target in `local.mk`, which git ignores:
 
-Open `http://localhost:8765/` while the game runs, or use `make serve`.
+```
+PC      := user@192.168.1.20
+PC_GAME := C:/Program Files (x86)/Steam/steamapps/common/Command & Conquer Tiberian Sun
+```
+
+It reads `Game.exe` and `Game.pdb` from that PC, because its build may differ from yours.
+
+## Web interface
+
+Open `http://localhost:8765/` while the game runs, or use `make serve`. Other devices in your home
+network open `http://<address of the game PC>:8765/`.
 
 - **Tactical** draws the map with every unit, building, target and tiberium field. Drag to move,
   scroll to zoom, click an object for details. A click on the radar moves the view.
@@ -45,12 +56,14 @@ directly.
 The page only shows the game, it cannot give orders. Fair play filters the page, not the API: other
 programs still read everything in a local game.
 
-The page uses no game artwork, sounds, fonts or logos. Icons, map graphics and the pixel font are
-drawn for this project. `font.py` builds the font and needs `python-fonttools`.
+The page uses no game artwork, sounds, fonts or logos. Icons and map graphics are drawn for this
+project.
 
 ## API
 
-The server listens on 127.0.0.1 only and is read-only.
+The server is read-only. It answers this computer and private network addresses, never the
+internet. There is no password: anyone in your network can watch, also an opponent in a LAN game.
+Set `OPENTS_TELEMETRY_LAN=0` to allow only this computer.
 
 | Path | Returns |
 | --- | --- |

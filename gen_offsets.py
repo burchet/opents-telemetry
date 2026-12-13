@@ -16,12 +16,13 @@ FIELDS = {
         "RemapColorRGB", "Allies", "IniName"],
     "AbstractTypeClass": ["IniName", "GivenName"],
     "ObjectTypeClass": ["MaxStrength"],
-    "TechnoTypeClass": ["Cost"],
+    "TechnoTypeClass": ["Cost", "Capacity", "SightRange", "Level", "DeploysInto"],
     "TechnoClass": [
         "ID", "Strength", "IsInLimbo", "IsSelected", "IsActive", "Position",
         "CurrentMission", "Veterancy", "House", "TarCom", "Ammo", "Storage"],
     "UnitClass": ["Class"],
     "UnitTypeClass": ["IsToHarvest", "IsToVeinHarvest"],
+    "BuildingTypeClass": ["ToBuild", "Power", "Drain", "IsWall", "IsConstructionYard", "IsRefinery", "IsBaseDefense"],
     "InfantryClass": ["Class"],
     "AircraftClass": ["Class"],
     "BuildingClass": ["Class", "IsRepairing"],
@@ -30,12 +31,36 @@ FIELDS = {
     "SuperClass": ["Class", "Control", "IsPresent", "IsReady", "IsSuspended"],
     "SuperWeaponTypeClass": ["RechargeTime"],
     "CDTimerClass<FrameTimerClass>": ["Started", "DelayTime"],
-    "TiberiumClass": ["CreditValue"],
-    "ScenarioClass": ["ScenarioName", "Description"],
+    "TiberiumClass": ["CreditValue", "Overlay", "Variety", "RampVariety"],
+    "OverlayTypeClass": ["HeapID"],
+    "MapClass": ["PlayRect", "LocalRect", "Array"],
+    "CellClass": ["Overlay", "OverlayData", "Land", "Height", "IsMapped"],
+    "ScenarioClass": ["ScenarioName", "Description", "Waypoint"],
     "SessionClass": ["Type"],
 }
+# Every plain field of these goes into recordings.
+RECORDED = ["HouseClass", "BuildingClass", "InfantryClass", "UnitClass", "AircraftClass", "FactoryClass", "SuperClass",
+            "BuildingTypeClass", "InfantryTypeClass", "UnitTypeClass", "AircraftTypeClass", "TiberiumClass"]
+REFERENCES = {"TarCom", "NavCom"}
+# Player addresses must never reach a file.
+PRIVATE = {"IPAddress"}
+PLAIN = {"bool": "Bool", "char": "I8", "signed char": "I8", "unsigned char": "U8", "short": "I16", "unsigned short": "U16",
+         "int": "I32", "unsigned": "U32", "long": "I32", "unsigned long": "U32", "__int64": "I64", "unsigned __int64": "U64",
+         "float": "F32", "double": "F64"}
+SIZES = {"Bool": 1, "I8": 1, "U8": 1, "I16": 2, "U16": 2, "I32": 4, "U32": 4, "F32": 4, "I64": 8, "U64": 8, "F64": 8}
+MAX_ARRAY = 32
+
 GLOBALS = ["Houses", "Units", "Infantry", "Buildings", "Aircraft", "Factories", "Tiberiums",
+           "BuildingTypes", "InfantryTypes", "UnitTypes", "AircraftTypes", "Map",
            "PlayerPtr", "Scen", "Session", "Frame", "GameActive"]
+ENUMS = ["RTTI_BUILDINGTYPE", "RTTI_INFANTRYTYPE", "RTTI_UNITTYPE", "RTTI_AIRCRAFTTYPE"]
+KILL = "?Record_The_Kill@%s@@UEAAXPEAV%s@@Z"
+KILL_SLOTS = {
+    "Building": ("??_7BuildingClass@@6B@", KILL % ("TechnoClass", "1")),
+    "Infantry": ("??_7InfantryClass@@6B@", KILL % ("TechnoClass", "1")),
+    "Aircraft": ("??_7AircraftClass@@6BFootClass@@@", KILL % ("TechnoClass", "1")),
+    "Unit": ("??_7UnitClass@@6B@", KILL % ("UnitClass", "TechnoClass@")),
+}
 FUNCTIONS = {"Main_Loop": "?Main_Loop@@YA_NXZ", "Sync_Delay": "?Sync_Delay@@YAXXZ"}
 
 
@@ -48,6 +73,7 @@ class Types:
     def __init__(self, text):
         self.records = {}
         self.names = {}
+        self.enums = {m[1]: int(m[2]) for m in re.finditer(r"LF_ENUMERATE \[(\w+) = (-?\d+)\]", text)}
         current = None
         for line in text.splitlines():
             m = re.match(r"\s+(0x[0-9A-F]+) \| (LF_\w+) \[size = \d+\](?: `(.*)`)?", line)
@@ -79,6 +105,54 @@ class Types:
                 return offset + found
         return None
 
+    def resolve(self, key):
+        """Follow a forward reference."""
+        record = self.records.get(key)
+        ahead = record and re.search(r"forward ref \(-> (0x\w+)\)", " ".join(record[2]))
+        return self.records.get(ahead[1]) if ahead else record
+
+    def plain_fields(self, record, offset=0, prefix=""):
+        """Yield each plain field as name, offset, type, owner."""
+        match = re.search(r"field list: (0x\w+)", " ".join(record[2]))
+        if not match:
+            return
+        lines = self.records[match[1]][2]
+        for i, line in enumerate(lines):
+            if line.startswith("- LF_BCLASS"):
+                m = re.search(r"type = (0x\w+).*?offset = (\d+)", line + " " + lines[i + 1])
+                yield from self.plain_fields(self.resolve(m[1]), offset + int(m[2]), prefix)
+            elif line.startswith("- LF_MEMBER"):
+                m = re.search(r"name = `(.*?)`, Type = (0x\w+)(?: \((.*?)\))?, offset = (\d+)", line)
+                if m:
+                    for field in self.expand(m[2], m[3], offset + int(m[4]), prefix + m[1]):
+                        yield (*field[:3], record[1])
+
+    def expand(self, key, plain, offset, name):
+        if plain in PLAIN:
+            yield name, offset, PLAIN[plain]
+            return
+        if name in REFERENCES:
+            yield name, offset, "Ref"
+            return
+        record = self.resolve(key)
+        body = " ".join(record[2]) if record else ""
+        if not record or (record[1] or "").startswith("std::"):
+            return
+        if record[0] == "LF_ENUM":
+            base = re.search(r"underlying type: 0x\w+ \((.*?)\)", body)
+            if base and base[1] in PLAIN:
+                yield name, offset, PLAIN[base[1]]
+        elif record[0] == "LF_ARRAY":
+            m = re.search(r"size: (\d+),.*element type: (0x\w+)(?: \((.*?)\))?", body)
+            if PLAIN.get(m[3]) in (None, "I8"):
+                return
+            size = SIZES[PLAIN[m[3]]]
+            if int(m[1]) // size <= MAX_ARRAY:
+                for i in range(int(m[1]) // size):
+                    yield f"{name}.{i}", offset + i * size, PLAIN[m[3]]
+        elif record[0] in ("LF_CLASS", "LF_STRUCTURE") and "Vector" not in record[1]:
+            yield from self.plain_fields(record, offset, name + ".")
+
 
 class Image:
     def __init__(self, path):
@@ -87,11 +161,26 @@ class Image:
         count = struct.unpack_from("<H", self.data, pe + 6)[0]
         table = pe + 24 + struct.unpack_from("<H", self.data, pe + 20)[0]
         self.sections = [struct.unpack_from("<8sIIII", self.data, table + 40 * i) for i in range(count)]
+        self.base = struct.unpack_from("<Q", self.data, pe + 48)[0]
         at = self.data.find(b"RSDS")
         self.guid = self.data[at + 4:at + 20]
 
     def rva(self, section, offset):
         return self.sections[section - 1][2] + offset
+
+    def vtable_slot(self, table, function):
+        """Return the one slot holding a function."""
+        raw = next(r + table - va for _, size, va, _, r in self.sections if va <= table < va + size)
+        found = []
+        for i in range(400):
+            value = struct.unpack_from("<Q", self.data, raw + 8 * i)[0] - self.base
+            if not self.sections[0][2] <= value < self.sections[0][2] + self.sections[0][1]:
+                break
+            if value == function:
+                found.append(table + 8 * i)
+        if len(found) != 1:
+            sys.exit(f"Expected one kill slot, found {len(found)}.")
+        return found[0]
 
     def call_sites(self, start, size, target):
         _, _, va, _, raw = self.sections[0]
@@ -124,13 +213,25 @@ def main(exe, pdb, out):
 
     publics = {m[1]: image.rva(int(m[2]), int(m[3])) for m in re.finditer(
         r"S_PUB32 \[size = \d+\] `(.*?)`\s+flags = function, addr = (\d+):(\d+)", symbols)}
+    tables = {m[1]: image.rva(int(m[2]), int(m[3])) for m in re.finditer(
+        r"S_PUB32 \[size = \d+\] `(\?\?_7.*?)`\s+flags = none, addr = (\d+):(\d+)", symbols)}
     where = {k: publics[v] for k, v in FUNCTIONS.items()}
     following = min(a for a in publics.values() if a > where["Main_Loop"])
     sites = list(image.call_sites(where["Main_Loop"], following - where["Main_Loop"], where["Sync_Delay"]))
     if len(sites) != 1:
         sys.exit(f"Expected one hook site, found {len(sites)}.")
     lines += [f"constexpr size_t Sync_Delay = {where['Sync_Delay']:#x};",
-              f"constexpr size_t HookSite = {sites[0]:#x};", "}", ""]
+              f"constexpr size_t HookSite = {sites[0]:#x};"]
+    for name, (table, function) in KILL_SLOTS.items():
+        lines.append(f"constexpr size_t {name}KillSlot = {image.vtable_slot(tables[table], publics[function]):#x};")
+    lines += [f"constexpr size_t TechnoKill = {publics[KILL_SLOTS['Building'][1]]:#x};",
+              f"constexpr size_t UnitKill = {publics[KILL_SLOTS['Unit'][1]]:#x};", "}", ""]
+    for name in ENUMS:
+        value = types.enums.get(name)
+        if value is None:
+            sys.exit(f"Enum {name} is missing.")
+        lines.append(f"constexpr int {name} = {value};")
+    lines.append("")
 
     for owner, names in FIELDS.items():
         lines.append(f"namespace {re.split('[<]', owner)[0]}_ {{")
@@ -141,6 +242,23 @@ def main(exe, pdb, out):
                 sys.exit(f"Field {owner}::{name} is missing.")
             lines.append(f"constexpr size_t {name} = {offset};")
         lines.append("}")
+    lines += ["enum class Plain : unsigned char { Bool, I8, U8, I16, U16, I32, U32, I64, U64, F32, F64, Ref };",
+              "struct PlainField { const char *name; unsigned offset; Plain type; };"]
+    for owner in RECORDED:
+        fields, names = [], set()
+        for name, offset, kind, base in types.plain_fields(types.records[types.names[owner]]):
+            # Facing repeats Raw with fewer bits.
+            if name in PRIVATE or name.endswith(".Facing"):
+                continue
+            name = f"{base}.{name}" if name in names else name
+            if name in names:
+                sys.exit(f"Field {owner}::{name} appears twice.")
+            names.add(name)
+            fields.append((name, offset, kind))
+        print(f"{owner}: {len(fields)} recorded fields")
+        lines.append(f"constexpr PlainField {owner}_Fields[] = {{")
+        lines += [f'    {{"{name}", {offset}, Plain::{kind}}},' for name, offset, kind in fields]
+        lines.append("};")
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
 

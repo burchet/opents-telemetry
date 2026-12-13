@@ -11,6 +11,7 @@ make          # build version.dll and copy it to the game
 make run      # start the game through Steam
 make tui      # follow the game in a terminal
 make serve    # open the web dashboard
+make report   # sum up the newest recorded match
 make undeploy # remove the mod
 ```
 
@@ -29,26 +30,80 @@ The server listens on 127.0.0.1 only and is read-only.
 | Path | Returns |
 | --- | --- |
 | `/health` | Mod status |
-| `/state` | Match, players and all objects |
+| `/state` | Match, players, score and all objects |
 | `/players` | Match and players |
 | `/objects` | Every building, unit, infantry and aircraft on the map |
-| `/events?since=N` | `created`, `removed`, `owner_changed` and `defeated` events after `N` |
+| `/score` | Income, value owned, lost and killed, idle production |
+| `/types` | Name, category, cost, health and more per type. Fixed during a match |
+| `/map` | Terrain, height levels, tiberium and start locations. Updated every 225 frames |
+| `/events?since=N` | Events after `N`, see below |
 | `/history` | Economy and army samples, one per 75 frames |
-| `/stream` | Server-sent events, up to five per second. Add `?objects=1` for objects |
+| `/stream` | Server-sent events, up to five per second |
 
 ```
 curl -s localhost:8765/players | jq '.players[] | {name, credits, power}'
 curl -sN localhost:8765/stream
 ```
 
+`/state`, `/players`, `/score` and `/stream` take `include` with any of `players`, `objects` and
+`score`, for example `/stream?include=players,score`. `/stream` sends players by default.
+
+Events are `created`, `destroyed`, `sold`, `owner_changed`, `defeated` and `removed`. `destroyed`
+carries `by`, the killer's player id, when there is one. `removed` covers the rest, such as a
+deployed MCV.
+
+- Objects carry only their `type`. Look up name, cost and health in `/types`.
+- Score values are credits, split into `army`, `economy`, `technology` and `defense`.
+  They use the list price of each type. Kills of allies do not count.
+- `income_per_minute` is the tiberium value unloaded in the last 60 game seconds.
+- `idle_production_seconds` counts time with a production building but nothing in progress.
+  A held item and a finished building that waits for placement count as idle.
+- Score totals start at zero when a match or save is loaded.
+- `/map` rows start at `origin`. `land` uses the letters in `legend`, `level` is base 36, and a
+  space is outside the map. In network games unexplored cells are blank.
 - `game_seconds` is `frame` divided by 15.
 - `position` is in leptons. One `cell` is 256 leptons.
 - `credits_harvested` is the value unloaded at refineries since the match or save was loaded.
-- `removed` covers destroyed, sold and deployed objects. The API cannot tell them apart.
 - Player counts include passengers. `/objects` leaves passengers out.
 - `age_ms` grows while the game is paused or in a menu.
 
 In network games the API shows only your own side, unless you are an observer.
+
+## Recordings
+
+The mod writes each match to `Telemetry/<UTC time>_<map>.jsonl` next to `Game.exe`. The file holds
+raw engine values and no computed scores, so you can change the analysis and run it again on old
+matches. Set `OPENTS_TELEMETRY_RECORD=0` to turn recording off.
+
+`report.py FILE` rebuilds the match and prints a summary. `--csv OUT` writes a timeline. It also
+reads `.jsonl.gz`. For your own analysis, import `replay` from `report.py`:
+
+```python
+from report import replay
+
+for match, line in replay("match.jsonl"):
+    units = match.tables["unit"]  # every field of every unit at match.frame
+```
+
+Each line is a JSON object with a type in `t`:
+
+| `t` | Holds |
+| --- | --- |
+| `header` | Format, mod version, game build, start time, map, mission names, units |
+| `types` | Every plain field of each building, infantry, unit, aircraft and tiberium type |
+| `map` | Same as `/map` at match start |
+| `snap` | Changed fields of each house, object, factory and superweapon, by id |
+| `cells` | Changed cells as x, y, land, overlay, overlay data. Every 225 frames |
+| `kill` | Each raw `Record_The_Kill` call, including sales and captures |
+
+- Field names are the engine's own names from `Game.pdb`. A field is 0 until a line sets it.
+  `snap` lines come up to five per second. `gone` lists ids that left the game.
+- `TarCom` and `NavCom` hold the id of the target, or 0.
+- Numbers, flags, enums and arrays of up to 32 entries are recorded. Not recorded: other pointers,
+  strings, longer arrays, bullets, particles, AI teams, triggers and player input.
+- Files hold player names but no IP addresses. Look at that before you share one.
+- In network games a file holds only what the API may show.
+- Loading a save starts a new file.
 
 ## How it works
 
@@ -56,7 +111,8 @@ In network games the API shows only your own side, unless you are an observer.
    on to the real DLL.
 2. The mod redirects one call in `Main_Loop`, the `Sync_Delay` call at the end of each frame.
    The game thread copies the state there, so no data changes mid-read.
-3. A second thread serves the copies over HTTP.
+3. The mod also wraps the engine's `Record_The_Kill` method, which names victim and killer.
+4. A second thread serves the copies over HTTP.
 
 `gen_offsets.py` reads every address and field offset from `Game.pdb`. The mod compares the
 PDB id in the running Game.exe and stays passive when it differs. After an OpenTS update, put

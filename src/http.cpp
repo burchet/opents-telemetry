@@ -28,12 +28,20 @@ void send_reply(SOCKET s, const char *status, const char *type, const std::strin
                     "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + body);
 }
 
-void send_stream(SOCKET s, bool objects) {
+// Reads include=players,objects,score.
+std::string chosen_state(const std::string &query, const char *standard) {
+    size_t at = query.find("include=");
+    std::string list = "," + (at == std::string::npos ? standard : query.substr(at + 8, query.find('&', at) - at - 8)) + ",";
+    auto has = [&](const char *name) { return list.find(std::string(",") + name + ",") != std::string::npos; };
+    return Telemetry::state_json(has("players"), has("objects"), has("score"));
+}
+
+void send_stream(SOCKET s, const std::string &query) {
     if (!send_all(s, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")) return;
     long seen = -1;
     do {
         seen = Telemetry::wait_update(seen, 2000);
-    } while (send_all(s, "data: " + Telemetry::state_json(objects) + "\n\n"));
+    } while (send_all(s, "data: " + chosen_state(query, "players") + "\n\n"));
 }
 
 // Stops websites using DNS rebinding.
@@ -66,15 +74,18 @@ void handle_request(SOCKET s) {
     const char *json = "application/json; charset=utf-8";
     if (path == "/") return send_reply(s, "200 OK", "text/html; charset=utf-8", std::string(DASHBOARD, DASHBOARD_SIZE));
     if (path == "/health") return send_reply(s, "200 OK", json, Telemetry::health_json());
-    if (path == "/state") return send_reply(s, "200 OK", json, Telemetry::state_json(true));
-    if (path == "/players") return send_reply(s, "200 OK", json, Telemetry::state_json(false));
+    if (path == "/state") return send_reply(s, "200 OK", json, chosen_state(query, "players,objects,score"));
+    if (path == "/players") return send_reply(s, "200 OK", json, chosen_state(query, "players"));
+    if (path == "/score") return send_reply(s, "200 OK", json, chosen_state(query, "score"));
+    if (path == "/types") return send_reply(s, "200 OK", json, Telemetry::types_json());
+    if (path == "/map") return send_reply(s, "200 OK", json, Telemetry::map_json());
     if (path == "/objects") return send_reply(s, "200 OK", json, Telemetry::objects_json());
     if (path == "/history") return send_reply(s, "200 OK", json, Telemetry::history_json());
     if (path == "/events") {
         long since = query.compare(0, 6, "since=") == 0 ? atol(query.c_str() + 6) : 0;
         return send_reply(s, "200 OK", json, Telemetry::events_json(since));
     }
-    if (path == "/stream") return send_stream(s, query == "objects=1");
+    if (path == "/stream") return send_stream(s, query);
     send_reply(s, "404 Not Found", "text/plain", "Unknown path.\n");
 }
 

@@ -9,6 +9,7 @@ public:
     Json &open(char c) { comma(); text += c; first = true; return *this; }
     Json &close(char c) { text += c; first = false; return *this; }
     Json &key(const char *name) { comma(); text += '"'; text += name; text += "\":"; first = true; return *this; }
+    Json &name(const char *text) { str(text); this->text += ':'; first = true; return *this; }
     Json &raw(const std::string &v) { comma(); text += v; return *this; }
     Json &num(long long v) { return raw(std::to_string(v)); }
     Json &flag(bool v) { return raw(v ? "true" : "false"); }

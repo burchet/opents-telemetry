@@ -11,7 +11,7 @@ mkdir -p "$BOX/game" "$BOX/prefix"
 for file in "$GAME"/*; do
     name="$(basename "$file")"
     case "$name" in
-        Debug|"Saved Games"|SUN.INI|KEYBOARD.INI|*.SAV|version.dll|ddraw.dll|wsock32.dll) ;;
+        Debug|Telemetry|"Saved Games"|SUN.INI|KEYBOARD.INI|*.SAV|version.dll|ddraw.dll|wsock32.dll) ;;
         *) ln -sfn "$file" "$BOX/game/$name" ;;
     esac
 done

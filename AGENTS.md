@@ -3,11 +3,18 @@
 - The mod is a `version.dll` proxy for OpenTS x64. Never patch Game.exe on disk.
 - Keep changes local. Nothing goes upstream to OpenTS.
 - Never write offsets by hand. Add fields to `FIELDS` in `gen_offsets.py`.
-- Read game memory only in `take_snapshot()`, on the game thread.
+- Read game memory only in `take_snapshot()` and `note_kill()`, on the game thread.
 - The mod must never write game state. That desyncs network games.
 - Keep the `house_visible()` filter for network games.
 - Engine counters can be wrong: `HarvestedCredits` is never filled, and `CurBuildings` counts
   unfinished buildings. Compare new fields with the game screen.
+- `Record_The_Kill` also runs for sold and captured objects, with no killer. Keep them apart.
+- The per-type kill trackers (`DestroyedUnits`) run only in internet games. Do not use them.
+- Raise `VERSION` in `telemetry.h` when the JSON format breaks.
+- Recordings hold raw values only. Put derived numbers in `report.py`, never in `recorder.h`.
+- Raise `format` in `recorder.h` when recorded lines change meaning. `report.py` must still read
+  old files.
+- Keep IP addresses out of recordings (`PRIVATE` in `gen_offsets.py`).
 - Build in the arch distrobox. Test with `make test` before `make deploy`.
 - Commit only as burchet.
 - Comments have at most 7 words, function names 4, messages 10.

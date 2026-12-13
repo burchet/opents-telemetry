@@ -35,7 +35,8 @@ svg text { fill: var(--soft); font-size: 11px; }
   <section class="wide"><h2>Players</h2><table id="players"></table></section>
   <section><h2>Credits</h2><div class="legend"></div><div class="plot" data-field="credits"></div></section>
   <section><h2>Credits harvested</h2><div class="legend"></div><div class="plot" data-field="harvested"></div></section>
-  <section><h2>Army size</h2><div class="legend"></div><div class="plot" data-field="army"></div></section>
+  <section><h2>Income per minute</h2><div class="legend"></div><div class="plot" data-field="income"></div></section>
+  <section><h2>Army value</h2><div class="legend"></div><div class="plot" data-field="army_value"></div></section>
   <section><h2>Map</h2><div class="legend"></div><div id="map"></div></section>
   <section><h2>Events</h2><ul id="events"></ul></section>
 </main>
@@ -43,7 +44,7 @@ svg text { fill: var(--soft); font-size: 11px; }
 const $ = s => document.querySelector(s);
 const escape = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const clock = frame => { const s = Math.floor(frame / 15); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-let players = [], history = [], match = null, lastEvent = 0;
+let players = [], history = [], match = null, lastEvent = 0, types = {}, terrain = null, scores = {};
 
 const active = p => !['Neutral', 'Special'].includes(p.side) && (p.buildings + p.infantry + p.units + p.aircraft > 0 || p.credits_harvested > 0);
 const shown = () => players.filter(active).slice(0, 8);
@@ -51,13 +52,15 @@ const color = id => `var(--s${players.findIndex(p => p.id === id) % 8})`;
 const nameOf = id => players.find(p => p.id === id)?.name ?? `House ${id}`;
 
 function drawPlayers() {
-  const head = ['Player', 'Credits', 'Harvested', 'Spent', 'Power', 'Buildings', 'Infantry', 'Units', 'Aircraft', 'Kills', 'Losses', 'Building now'];
+  const head = ['Player', 'Credits', 'Harvested', 'Income / min', 'Army value', 'Killed value', 'Lost value', 'Idle production', 'Power', 'Buildings', 'Infantry', 'Units', 'Aircraft', 'Building now'];
   $('#players').innerHTML = `<tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>` + shown().map(p => {
     const now = p.production.map(x => `${escape(x.name)} ${Math.round(x.progress * 100)}%`).join(', ');
-    const cells = [p.credits, p.credits_harvested, p.credits_spent].map(n => n.toLocaleString('en'));
+    const s = scores[p.id];
+    if (!s) return '';
+    const idle = Object.values(s.idle_production_seconds).reduce((a, b) => a + b, 0);
+    const cells = [p.credits, p.credits_harvested, s.income_per_minute, s.value.army, s.killed.total, s.lost.total].map(n => n.toLocaleString('en'));
     return `<tr><td><span class="key" style="background:${color(p.id)}"></span>${escape(p.name)} (${escape(p.side)})${p.defeated ? ', defeated' : ''}</td>` +
-      [...cells, `${p.power} / ${p.power_drain}`, p.buildings, p.infantry, p.units, p.aircraft, p.units_killed + p.buildings_killed,
-        p.units_lost + p.buildings_lost, now].map(v => `<td>${v}</td>`).join('') + '</tr>';
+      [...cells, clock(idle * 15), `${p.power} / ${p.power_drain}`, p.buildings, p.infantry, p.units, p.aircraft, now].map(v => `<td>${v}</td>`).join('') + '</tr>';
   }).join('');
   const legend = shown().map(p => `<span><span class="key" style="background:${color(p.id)}"></span>${escape(p.name)}</span>`).join('');
   document.querySelectorAll('.legend').forEach(e => e.innerHTML = legend);
@@ -103,26 +106,37 @@ function drawChart(box) {
 }
 
 // The game draws cells as diamonds.
+function drawTerrain(map) {
+  const [ox, oy] = map.origin, cells = [];
+  map.land.forEach((row, y) => [...row].forEach((c, x) => c !== ' ' && cells.push([x + ox - y - oy, (x + ox + y + oy) / 2, c])));
+  if (!cells.length) return null;
+  const x0 = cells.reduce((a, c) => Math.min(a, c[0]), 1e9), x1 = cells.reduce((a, c) => Math.max(a, c[0]), -1e9);
+  const y0 = cells.reduce((a, c) => Math.min(a, c[1]), 1e9), y1 = cells.reduce((a, c) => Math.max(a, c[1]), -1e9);
+  const canvas = document.createElement('canvas');
+  const w = canvas.width = x1 - x0 + 2, h = canvas.height = Math.ceil(y1 - y0) + 1, pen = canvas.getContext('2d');
+  const shades = { c: '#8886', r: '#aaa8', w: '#5b8fc088', k: '#6668', W: '#999c', t: '#3c9a40aa', b: '#b9a46c88', g: '#7778', i: '#b8d4e088', R: '#8888', T: '#4448', v: '#b0803099' };
+  for (const [x, y, c] of cells) { pen.fillStyle = shades[c]; pen.fillRect(x - x0, Math.floor(y - y0), 2, 1); }
+  return { x0, y0, w, h, url: canvas.toDataURL() };
+}
+
 function drawMap(objects) {
+  if (!terrain) return;
+  const { x0, y0, w, h, url } = terrain, r = Math.max(w, h) / 110;
   const ids = new Set(shown().map(p => p.id));
-  const dots = objects.filter(o => ids.has(o.house)).map(o => ({ ...o, sx: o.cell[0] - o.cell[1], sy: (o.cell[0] + o.cell[1]) / 2 }));
-  if (!dots.length) return;
-  const xs = dots.map(d => d.sx), ys = dots.map(d => d.sy);
-  const x0 = Math.min(...xs) - 5, y0 = Math.min(...ys) - 5, w = Math.max(...xs) - x0 + 5, h = Math.max(...ys) - y0 + 5;
-  const r = Math.max(w, h) / 110;
-  $('#map').innerHTML = `<svg viewBox="${x0} ${y0} ${w} ${h}" style="max-height:300px">` + dots.map(d => {
-    const tip = `<title>${escape(d.name)}, ${escape(nameOf(d.house))}, ${d.health}/${d.max_health}, ${d.mission}</title>`;
-    const look = `fill="${color(d.house)}" stroke="var(--surface)" stroke-width="${r / 4}"`;
-    return d.kind === 'building' ? `<rect x="${d.sx - r}" y="${d.sy - r}" width="${2 * r}" height="${2 * r}" ${look}>${tip}</rect>` : `<circle cx="${d.sx}" cy="${d.sy}" r="${r}" ${look}>${tip}</circle>`;
+  $('#map').innerHTML = `<svg viewBox="${x0} ${y0} ${w} ${h}" style="max-height:340px"><image href="${url}" x="${x0}" y="${y0}" width="${w}" height="${h}"/>` + objects.filter(o => ids.has(o.house)).map(o => {
+    const x = o.cell[0] - o.cell[1], y = (o.cell[0] + o.cell[1]) / 2, type = types[o.type] ?? { name: o.type };
+    const tip = `<title>${escape(type.name)}, ${escape(nameOf(o.house))}, ${o.health}/${type.max_health}, ${o.mission}</title>`;
+    const look = `fill="${color(o.house)}" stroke="var(--surface)" stroke-width="${r / 4}"`;
+    return o.kind === 'building' ? `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" ${look}>${tip}</rect>` : `<circle cx="${x}" cy="${y}" r="${r}" ${look}>${tip}</circle>`;
   }).join('') + '</svg>';
 }
 
 function addEvents(events) {
-  const words = { created: 'got', removed: 'no longer has', owner_changed: 'took over', defeated: 'is defeated' };
+  const words = { created: 'got', removed: 'no longer has', destroyed: 'lost', sold: 'sold', owner_changed: 'took over', defeated: 'is defeated' };
   for (const e of events) {
     lastEvent = e.seq;
     const item = document.createElement('li');
-    item.innerHTML = `<time>${clock(e.frame)}</time><span class="key" style="background:${color(e.house)}"></span>${escape(nameOf(e.house))} ${words[e.event]} ${escape(e.name ?? '')}`;
+    item.innerHTML = `<time>${clock(e.frame)}</time><span class="key" style="background:${color(e.house)}"></span>${escape(nameOf(e.house))} ${words[e.event]} ${escape(e.name ?? '')}${'by' in e ? ' to ' + escape(nameOf(e.by)) : ''}`;
     $('#events').prepend(item);
   }
   while ($('#events').children.length > 200) $('#events').lastChild.remove();
@@ -131,19 +145,22 @@ function addEvents(events) {
 const load = path => fetch(path).then(r => r.json());
 async function refresh() {
   if (!players.length) return;
+  types = await load('/types');
+  terrain = drawTerrain(await load('/map'));
   history = await load('/history');
   document.querySelectorAll('.plot').forEach(drawChart);
   drawMap(await load('/objects'));
   addEvents(await load(`/events?since=${lastEvent}`));
 }
 
-const stream = new EventSource('/stream');
+const stream = new EventSource('/stream?include=players,score');
 stream.onmessage = m => {
   const s = JSON.parse(m.data);
   if (!s.supported) { $('#status').textContent = 'This Game.exe build is not supported.'; return; }
   if (!s.players) return;
   if (s.match !== match) { match = s.match; $('#events').textContent = ''; }
   const first = !players.length;
+  scores = Object.fromEntries(s.score.map(x => [x.id, x]));
   // Computer players share one name.
   players = s.players.map(p => ({ ...p, name: p.human ? p.name : `${p.name} ${p.id + 1}` }));
   const live = s.in_game && s.age_ms < 1500;
@@ -152,6 +169,6 @@ stream.onmessage = m => {
   if (first) refresh();
 };
 stream.onerror = () => { $('#status').textContent = 'The game is not running.'; };
-setInterval(() => refresh().catch(() => {}), 2000);
+setInterval(() => refresh().catch(() => {}), 3000);
 </script>
 </html>

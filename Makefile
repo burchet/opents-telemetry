@@ -5,7 +5,7 @@ FLAGS   := -std=c++20 -O2 -Wall -Wextra -Ibuild -Isrc -D_WIN32_WINNT=0x0A00
 SOURCES := src/proxy.cpp src/telemetry.cpp src/http.cpp build/dashboard.cpp
 PORT    ?= 8765
 RELEASE := build/opents
-PACKAGE := version.dll tui.py README.md LICENSE
+PACKAGE := version.dll tui.py report.py README.md LICENSE
 
 all: build deploy
 
@@ -20,7 +20,7 @@ build/offsets.h: gen_offsets.py | build/.dir
 build/dashboard.cpp: src/dashboard.html embed.py | build/.dir
 	python3 embed.py $< $@
 
-build/version.dll: $(SOURCES) src/version.def src/telemetry.h src/json.h build/offsets.h
+build/version.dll: $(SOURCES) src/version.def src/telemetry.h src/json.h src/analysis.h src/recorder.h build/offsets.h
 	$(BOX) $(CXX) $(FLAGS) -shared -static -s -o $@ $(SOURCES) src/version.def -lws2_32
 
 build/.dir:
@@ -39,6 +39,10 @@ serve:
 # Follows the game in a terminal.
 tui:
 	python3 tui.py --port $(PORT)
+
+# Reports on the newest recorded match.
+report:
+	python3 report.py "$$(ls -t "$(GAME)"/Telemetry/*.jsonl | head -1)"
 
 # Starts the game through Steam.
 run:
@@ -60,10 +64,10 @@ package: fetch
 	rm -f build/offsets.h build/version.dll
 	$(MAKE) build GAME=$(RELEASE) BOX="$(BOX)"
 	rm -f build/telemetry-*.zip
-	cp tui.py README.md LICENSE build/
+	cp tui.py report.py README.md LICENSE build/
 	cd build && python3 -m zipfile -c telemetry-$$(cat opents/name).zip $(PACKAGE)
 
 clean:
 	rm -rf build
 
-.PHONY: all deps build deploy undeploy serve tui run test fetch package clean
+.PHONY: all deps build deploy undeploy serve tui report run test fetch package clean

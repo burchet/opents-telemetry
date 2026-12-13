@@ -4,12 +4,14 @@
 
 // Latest game data, shared between threads.
 namespace Telemetry {
-constexpr int VERSION = 1;
+constexpr int VERSION = 2;
 
 bool install_hook();
 bool hook_ready();
 
-std::string state_json(bool with_objects);
+std::string state_json(bool players, bool objects, bool score);
+std::string types_json();
+std::string map_json();
 std::string objects_json();
 std::string history_json();
 std::string events_json(long since);

@@ -26,7 +26,9 @@ PLAYER_COLORS = [(232, 188, 72), (236, 72, 56), (72, 168, 240), (96, 204, 112),
 ICONS = {"credits": "", "power": "", "building": "", "infantry": "", "unit": "",
          "aircraft": "", "radar": "", "clock": "", "read": "", "event": ""}
 SIDEBAR = 40
-EVENT_WORDS = {"created": "New", "removed": "Gone", "owner_changed": "Taken over", "defeated": "Defeated"}
+LAND_COLORS = {"c": (40, 34, 22), "r": (58, 56, 50), "w": (18, 38, 70), "k": (70, 62, 48), "W": (90, 90, 84), "t": (36, 120, 40),
+               "b": (74, 64, 38), "g": (52, 44, 28), "i": (110, 130, 140), "R": (64, 58, 52), "T": (30, 28, 26), "v": (92, 60, 24)}
+EVENT_WORDS = {"created": "New", "removed": "Gone", "destroyed": "Destroyed", "sold": "Sold", "owner_changed": "Taken over", "defeated": "Defeated"}
 
 
 class Feed:
@@ -35,6 +37,7 @@ class Feed:
     def __init__(self, host, port):
         self.host, self.port = host, port
         self.state, self.events, self.log = {}, [], []
+        self.types, self.map, self.map_time = {}, {}, 0
         self.connected, self.size, self.last_event, self.match = False, 0, 0, None
         self.lock = threading.Lock()
 
@@ -53,20 +56,31 @@ class Feed:
         return link, link.getresponse()
 
     def read_stream(self):
-        link, reply = self.get("/stream?objects=1")
+        link, reply = self.get("/stream?include=players,objects,score")
         with closing(link):
             for line in reply:
                 if line.startswith(b"data: "):
                     self.accept(json.loads(line[6:]), len(line))
         raise OSError("stream ended")
 
+    def load(self, path):
+        link, reply = self.get(path)
+        with closing(link):
+            return json.load(reply)
+
     def accept(self, state, size):
         fresh = state.get("match") != self.match
         since = 0 if fresh else self.last_event
-        link, reply = self.get(f"/events?since={since}")
-        with closing(link):
-            events = json.load(reply)
+        events = self.load(f"/events?since={since}")
+        types = self.load("/types") if fresh else self.types
+        reload = fresh or time.time() - self.map_time > 15
+        land = self.load("/map") if reload else self.map
+        for o in state.get("objects", []):
+            o["name"] = types.get(o["type"], {}).get("name", o["type"])
         with self.lock:
+            self.types, self.map = types, land
+            if reload:
+                self.map_time = time.time()
             if fresh:
                 self.match, self.events, self.log = state.get("match"), [], []
             self.log_changes(state)
@@ -148,6 +162,7 @@ class Canvas:
 class View:
     def __init__(self, feed):
         self.feed, self.focus, self.side, self.paused = feed, None, None, False
+        self.terrain_key, self.terrain = None, {}
 
     def players(self, state):
         return [p for p in state.get("players", []) if p["side"] not in ("Neutral", "Special")][:8]
@@ -206,15 +221,20 @@ class View:
 
     def draw_players(self, canvas, x, y, w, h, players, focus, colors, theme):
         canvas.box(x, y, w, h, "PLAYERS", theme)
-        columns = [("CREDITS", 9), ("MINED", 8), ("POWER", 10), ("BLD", 5), ("INF", 5), ("VEH", 5), ("AIR", 5), ("KILL", 6), ("LOST", 6)]
-        name_width = max(8, w - 4 - sum(size for _, size in columns))
+        columns = [("CREDITS", 9), ("INCOME", 8), ("ARMY", 8), ("KILLED", 8), ("LOST", 8), ("POWER", 10), ("BLD", 5), ("INF", 5), ("VEH", 5), ("AIR", 5)]
+        while w - 4 - sum(size for _, size in columns) < 16:
+            columns.pop()
+        name_width = w - 4 - sum(size for _, size in columns)
+        scores = {s["id"]: s for s in self.feed.state.get("score", [])}
         at = x + 2 + name_width
         for name, size in columns:
             canvas.put(at, y + 1, name.rjust(size), theme["dim"], limit=x + w - 1 - at)
             at += size
         for row, p in enumerate(players, y + 2):
-            values = [f"{p['credits']:,}", f"{p['credits_harvested']:,}", f"{p['power']}/{p['power_drain']}", p["buildings"],
-                      p["infantry"], p["units"], p["aircraft"], p["units_killed"] + p["buildings_killed"], p["units_lost"] + p["buildings_lost"]]
+            s = scores.get(p["id"])
+            worth = [s["income_per_minute"], s["value"]["army"], s["killed"]["total"], s["lost"]["total"]] if s else [0] * 4
+            values = [f"{p['credits']:,}", *(f"{v:,}" for v in worth), f"{p['power']}/{p['power_drain']}", p["buildings"],
+                      p["infantry"], p["units"], p["aircraft"]]
             mark = "▶" if p is focus else " "
             canvas.put(x + 1, row, mark + "■", colors[p["id"]])
             label = f"{p['name']} {p['id'] + 1} {p['side']}" + (" OUT" if p["defeated"] else "")
@@ -246,9 +266,10 @@ class View:
             canvas.put(x + 2, row, f"{seconds // 60}:{seconds % 60:02}", theme["dim"])
             canvas.put(x + 9, row, "■", colors.get(e["house"], theme["dim"]))
             canvas.put(x + 11, row, names.get(e["house"], "Neutral"), TEXT, limit=18)
-            tone = RED if e["event"] in ("removed", "defeated") else GREEN
+            tone = RED if e["event"] in ("destroyed", "defeated") else YELLOW if e["event"] in ("removed", "sold") else GREEN
             canvas.put(x + 30, row, EVENT_WORDS.get(e["event"], e["event"]), tone, limit=13)
-            canvas.put(x + 44, row, e.get("name", ""), TEXT, limit=w - 46)
+            by = f" by {names.get(e['by'], 'Neutral')}" if "by" in e else ""
+            canvas.put(x + 44, row, e.get("name", "") + by, TEXT, limit=w - 46)
 
     def draw_sidebar(self, canvas, x, y, w, h, state, focus, colors, theme):
         radar = max(8, min(16, h - 18))
@@ -263,7 +284,9 @@ class View:
         canvas.put(x + 2, y + 2, f"{used} of {made} used", TEXT)
         y, h = y + 4, h - 4
 
-        build = h - 6
+        score = next((s for s in state.get("score", []) if s["id"] == focus["id"]), None)
+        extra_rows = 7 if score and h >= 20 else 0
+        build = h - 6 - extra_rows
         canvas.box(x, y, w, build, "PRODUCTION", theme)
         row = y + 1
         for item in focus["production"]:
@@ -285,6 +308,14 @@ class View:
             canvas.put(x + 2, row, "Nothing in production.", theme["dim"])
         y += build
 
+        if extra_rows:
+            canvas.box(x, y, w, 7, "SCORE", theme)
+            canvas.put(x + 2, y + 1, f"{'':<11}{'NOW':>8}{'KILLED':>8}{'LOST':>8}", theme["dim"])
+            for row, part in enumerate(("army", "economy", "technology", "defense"), y + 2):
+                canvas.put(x + 2, row, f"{part:<11}", theme["dim"])
+                canvas.put(x + 13, row, "".join(f"{score[key][part]:>8,}" for key in ("value", "killed", "lost")), TEXT)
+            y += 7
+
         canvas.box(x, y, w, 6, "LINK", theme)
         facts = [("frame", f"{state['frame']:,}"), ("update", f"{state['update']:,}"),
                  ("objects", f"{len(state.get('objects', []))} in {self.feed.size / 1024:.0f} KiB"),
@@ -294,22 +325,44 @@ class View:
             canvas.put(x + w - 2 - len(value), row, value, TEXT)
 
     def draw_radar(self, canvas, x, y, w, h, objects, colors):
-        """Plot objects with two dots per cell."""
-        points = [(o["cell"][0] - o["cell"][1], (o["cell"][0] + o["cell"][1]) / 2, o["house"]) for o in objects]
-        if not points:
+        """Draw terrain and objects, two dots per cell."""
+        land = self.feed.map
+        if not land.get("land"):
             return
-        x0, x1 = min(p[0] for p in points), max(p[0] for p in points)
-        y0, y1 = min(p[1] for p in points), max(p[1] for p in points)
-        scale = min((w - 1) / max(1, x1 - x0), (h * 2 - 1) / max(1, y1 - y0))
-        shift_x, shift_y = (w - 1 - (x1 - x0) * scale) / 2, (h * 2 - 1 - (y1 - y0) * scale) / 2
-        dots = {}
-        for px, py, house in sorted(points, key=lambda p: p[2] in colors):
-            dots[int((px - x0) * scale + shift_x), int((py - y0) * scale + shift_y)] = colors.get(house, (84, 84, 80))
-        back = (6, 20, 10)
+        key = (w, h, self.feed.map_time)
+        if self.terrain_key != key:
+            self.terrain_key, self.terrain = key, self.scale_terrain(land, w, h * 2)
+        x0, y0, step_x, step_y, pixels = self.terrain
+        dots = dict(pixels)
+        for o in sorted(objects, key=lambda o: o["house"] in colors):
+            cx, cy = o["cell"]
+            dots[int((cx - cy - x0) / step_x), int(((cx + cy) / 2 - y0) / step_y)] = colors.get(o["house"], (150, 150, 140))
+        back = (4, 8, 4)
         for row in range(h):
             for column in range(w):
                 upper, lower = dots.get((column, row * 2), back), dots.get((column, row * 2 + 1), back)
                 canvas.put(x + column, y + row, "▀", upper, lower)
+
+    def scale_terrain(self, land, w, h):
+        """Turn the cell grid into radar pixels."""
+        ox, oy = land["origin"]
+        used = [(x + ox, y + oy) for y, row in enumerate(land["land"]) for x, c in enumerate(row) if c != " "]
+        if not used:
+            return 0, 0, 1, 1, {}
+        x0, x1 = min(x - y for x, y in used), max(x - y for x, y in used)
+        y0, y1 = min(x + y for x, y in used) / 2, max(x + y for x, y in used) / 2
+        step_x, step_y = (x1 - x0 + 1) / w, (y1 - y0 + 1) / h
+        pixels = {}
+        for py in range(h):
+            for px in range(w):
+                sx, sy = x0 + (px + .5) * step_x, y0 + (py + .5) * step_y
+                column, row = int(sy + sx / 2) - ox, int(sy - sx / 2) - oy
+                if 0 <= row < land["height"] and 0 <= column < land["width"]:
+                    shade = LAND_COLORS.get(land["land"][row][column])
+                    if shade:
+                        level = int(land["level"][row][column], 36)
+                        pixels[px, py] = tuple(min(255, int(c * (0.8 + level * 0.05))) for c in shade)
+        return x0, y0, step_x, step_y, pixels
 
     def press(self, key):
         players = self.players(self.feed.state)

@@ -3,14 +3,19 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <deque>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "json.h"
@@ -20,6 +25,10 @@ namespace {
 
 constexpr int SNAPSHOT_MS = 200;
 constexpr int HISTORY_FRAMES = 75;
+constexpr int MAP_FRAMES = 225;
+constexpr int INCOME_FRAMES = 900;
+constexpr int SOLD_MISSION = 18;
+constexpr int BUILDUP_MISSION = 17;
 constexpr size_t MAX_HISTORY = 2000;
 constexpr size_t MAX_EVENTS = 5000;
 constexpr int FACTORY_STEPS = 54;
@@ -55,17 +64,8 @@ template <size_t N> const char *label(const char *const (&names)[N], int i) {
     return i >= 0 && i < int(N) ? names[i] : "none";
 }
 
-struct Kind {
-    const char *name;
-    size_t list;
-    size_t type;
-};
-const Kind KINDS[] = {
-    {"building", rva::Buildings, BuildingClass_::Class},
-    {"infantry", rva::Infantry, InfantryClass_::Class},
-    {"unit", rva::Units, UnitClass_::Class},
-    {"aircraft", rva::Aircraft, AircraftClass_::Class},
-};
+#include "analysis.h"
+#include "recorder.h"
 
 struct Seen {
     int house;
@@ -73,7 +73,20 @@ struct Seen {
     std::string type, name;
     int x, y;
     unsigned pass;
+    Ptr type_data;
     int cargo[4] = {};
+};
+
+struct Kill {
+    int killer;
+    bool sold;
+};
+
+struct Score {
+    long long lost[CAT_COUNT] = {}, killed[CAT_COUNT] = {}, value[CAT_COUNT] = {};
+    long long idle[4] = {};
+    bool can_build[4] = {}, busy[4] = {};
+    std::deque<std::pair<int, long long>> mined;
 };
 
 using Counts = std::map<int, std::map<std::string, int>>;
@@ -83,6 +96,9 @@ struct Tracker {
     std::unordered_map<Ptr, const Kind *> unfinished;
     Counts counts;
     std::map<int, long long> mined;
+    std::map<int, Score> scores;
+    std::unordered_map<int, Kill> kills;
+    int last_map = -1;
     std::unordered_map<int, Seen> objects;
     std::map<int, bool> defeated;
     unsigned pass = 0;
@@ -96,7 +112,7 @@ struct Tracker {
 struct Shared {
     std::mutex lock;
     std::condition_variable changed;
-    std::string head, players, objects;
+    std::string head, players, objects, score, types = "{}", map = "{}";
     std::deque<std::string> history;
     std::deque<std::pair<long, std::string>> events;
     long event_id = 0;
@@ -110,7 +126,7 @@ bool hooked = false;
 
 struct Batch {
     bool reset = false;
-    std::string head, players, objects, sample;
+    std::string head, players, objects, score, sample, types, map;
     std::vector<std::string> events;
 };
 
@@ -118,11 +134,6 @@ int timer_left(Ptr timer, int frame) {
     int started = at<int>(timer, CDTimerClass_::Started);
     int delay = at<int>(timer, CDTimerClass_::DelayTime);
     return std::max(0, started == -1 ? delay : delay - (frame - started));
-}
-
-int tiberium_value(int slot, int amount) {
-    List kinds = global_list(rva::Tiberiums);
-    return slot < kinds.count && amount > 0 ? amount * at<int>(kinds.items[slot], TiberiumClass_::CreditValue) : 0;
 }
 
 int credits_total(Ptr house) {
@@ -152,8 +163,12 @@ int sum_kills(Ptr house, size_t offset) {
     return total;
 }
 
-void write_names(Json &j, Ptr type) {
+void write_type(Json &j, Ptr type) {
     j.key("type").str(&at<char>(type, AbstractTypeClass_::IniName), 25);
+}
+
+void write_names(Json &j, Ptr type) {
+    write_type(j, type);
     j.key("name").str(&at<char>(type, AbstractTypeClass_::GivenName), 49);
 }
 
@@ -233,6 +248,10 @@ void write_player(Json &j, Ptr house, Ptr player, int frame) {
     j.close('}');
 }
 
+long long recent_income(const Score &score) {
+    return score.mined.empty() ? 0 : score.mined.back().second - score.mined.front().second;
+}
+
 void write_sample(Json &j, Ptr house) {
     j.open('{').key("id").num(at<int>(house, HouseClass_::HeapID));
     j.key("credits").num(credits_total(house));
@@ -241,14 +260,17 @@ void write_sample(Json &j, Ptr house) {
     auto &counts = tracker.counts[at<int>(house, HouseClass_::HeapID)];
     j.key("army").num(counts["infantry"] + counts["unit"] + counts["aircraft"]);
     j.key("buildings").num(counts["building"]);
+    Score &score = tracker.scores[at<int>(house, HouseClass_::HeapID)];
+    j.key("income").num(recent_income(score)).key("army_value").num(score.value[CAT_ARMY]);
     j.close('}');
 }
 
-std::string event_text(const char *what, int frame, int id, const Seen &s, int from = -1) {
+std::string event_text(const char *what, int frame, int id, const Seen &s, int from = -1, int killer = -1) {
     Json j;
     j.open('{').key("event").str(what).key("frame").num(frame).key("object").num(id);
     j.key("house").num(s.house);
     if (from >= 0) j.key("from_house").num(from);
+    if (killer >= 0) j.key("by").num(killer);
     j.key("kind").str(s.kind->name).key("type").str(s.type.c_str()).key("name").str(s.name.c_str());
     j.key("cell").open('[').num(s.x).num(s.y).close(']').close('}');
     return j.text;
@@ -260,13 +282,11 @@ void write_object(Json &j, Ptr object, Ptr type, Ptr house, const Kind &kind, Se
     Ptr target = at<Ptr>(object, TechnoClass_::TarCom);
 
     j.open('{').key("id").num(at<int>(object, TechnoClass_::ID)).key("kind").str(kind.name);
-    write_names(j, type);
+    write_type(j, type);
     j.key("house").num(at<int>(house, HouseClass_::HeapID));
     j.key("cell").open('[').num(seen.x).num(seen.y).close(']');
     j.key("position").open('[').num(pos[0]).num(pos[1]).num(pos[2]).close(']');
     j.key("health").num(at<int>(object, TechnoClass_::Strength));
-    j.key("max_health").num(at<int>(type, ObjectTypeClass_::MaxStrength));
-    j.key("cost").num(at<int>(type, TechnoTypeClass_::Cost));
     j.key("mission").str(label(MISSIONS, at<int>(object, TechnoClass_::CurrentMission)));
     j.key("rank").str(experience >= 2 ? "elite" : experience >= 1 ? "veteran" : "rookie");
     j.key("ammo").num(at<int>(object, TechnoClass_::Ammo));
@@ -278,10 +298,97 @@ void write_object(Json &j, Ptr object, Ptr type, Ptr house, const Kind &kind, Se
     j.close('}');
 }
 
+Ptr find_house(int id) {
+    for (Ptr house : global_list(rva::Houses))
+        if (house && at<int>(house, HouseClass_::HeapID) == id) return house;
+    return nullptr;
+}
+
+void note_removal(Batch &batch, int id, const Seen &seen, Ptr player, int game, int frame) {
+    auto found = tracker.kills.find(id);
+    if (found == tracker.kills.end()) {
+        batch.events.push_back(event_text("removed", frame, id, seen));
+        return;
+    }
+    Kill kill = found->second;
+    tracker.kills.erase(found);
+    if (kill.sold) {
+        batch.events.push_back(event_text("sold", frame, id, seen));
+        return;
+    }
+    int cost = at<int>(seen.type_data, TechnoTypeClass_::Cost);
+    Category category = type_category(*seen.kind, seen.type_data);
+    tracker.scores[seen.house].lost[category] += cost;
+    Ptr killer = find_house(kill.killer);
+    bool friendly = kill.killer == seen.house || (killer && at<uint64_t>(killer, HouseClass_::Allies) >> seen.house & 1);
+    if (killer && !friendly) tracker.scores[kill.killer].killed[category] += cost;
+    bool known = killer && house_visible(killer, player, game);
+    batch.events.push_back(event_text("destroyed", frame, id, seen, -1, known ? kill.killer : -1));
+}
+
+// Runs inside the engine's kill function.
+void note_kill(Ptr victim, Ptr source, const Kind &kind) {
+    bool building = kind.list == rva::Buildings;
+    record_kill(victim, source, kind, at<int>(image(), rva::Frame));
+    Ptr house = source ? at<Ptr>(source, TechnoClass_::House) : nullptr;
+    bool sold = building && !source && at<int>(victim, TechnoClass_::CurrentMission) == SOLD_MISSION;
+    tracker.kills.insert_or_assign(at<int>(victim, TechnoClass_::ID), Kill{house ? at<int>(house, HouseClass_::HeapID) : -1, sold});
+}
+
+template <size_t Original, int Which> void on_kill(Ptr victim, Ptr source) {
+    try {
+        note_kill(victim, source, KINDS[Which]);
+    } catch (...) {
+    }
+    reinterpret_cast<void (*)(Ptr, Ptr)>(image() + Original)(victim, source);
+}
+
+void update_scores(int frame, int passed) {
+    for (Ptr factory : global_list(rva::Factories)) {
+        Ptr house = factory ? at<Ptr>(factory, FactoryClass_::House) : nullptr;
+        auto found = tracker.unfinished.find(factory ? at<Ptr>(factory, FactoryClass_::Object) : nullptr);
+        if (!house || found == tracker.unfinished.end()) continue;
+        bool working = !at<bool>(factory, FactoryClass_::IsSuspended) && at<unsigned>(factory, FactoryClass_::Stage) < FACTORY_STEPS;
+        if (working) tracker.scores[at<int>(house, HouseClass_::HeapID)].busy[found->second - KINDS] = true;
+    }
+    for (auto &[house, score] : tracker.scores) {
+        for (int i = 0; i < 4; i++)
+            if (score.can_build[i] && !score.busy[i]) score.idle[i] += passed;
+        score.mined.emplace_back(frame, tracker.mined[house]);
+        while (score.mined.size() > 1 && score.mined[1].first <= frame - INCOME_FRAMES) score.mined.pop_front();
+    }
+}
+
+void write_values(Json &j, const char *name, const long long (&values)[CAT_COUNT]) {
+    long long total = 0;
+    j.key(name).open('{');
+    for (int i = 0; i < CAT_COUNT; i++) {
+        j.key(CATEGORY_NAMES[i]).num(values[i]);
+        total += values[i];
+    }
+    j.key("total").num(total).close('}');
+}
+
+void write_score(Json &j, int id) {
+    const Score &score = tracker.scores[id];
+    j.open('{').key("id").num(id).key("income_per_minute").num(recent_income(score));
+    write_values(j, "value", score.value);
+    write_values(j, "lost", score.lost);
+    write_values(j, "killed", score.killed);
+    j.key("idle_production_seconds").open('{');
+    for (int i = 0; i < 4; i++) j.key(KINDS[i].name).num(score.idle[i] / FRAMES_PER_SECOND);
+    j.close('}').close('}');
+}
+
 void scan_objects(Batch &batch, Json &j, Ptr player, int game, int frame) {
     unsigned pass = ++tracker.pass;
     tracker.unfinished.clear();
     tracker.counts.clear();
+    for (auto &[house, score] : tracker.scores) {
+        std::fill_n(score.value, int(CAT_COUNT), 0);
+        std::fill_n(score.can_build, 4, false);
+        std::fill_n(score.busy, 4, false);
+    }
     j.open('[');
     for (const Kind &kind : KINDS) {
         for (Ptr object : global_list(kind.list)) {
@@ -308,7 +415,7 @@ void scan_objects(Batch &batch, Json &j, Ptr player, int game, int frame) {
                 if (!visible) continue;
                 Seen s{owner, &kind, std::string(&at<char>(type, AbstractTypeClass_::IniName), strnlen(&at<char>(type, AbstractTypeClass_::IniName), 25)),
                        std::string(&at<char>(type, AbstractTypeClass_::GivenName), strnlen(&at<char>(type, AbstractTypeClass_::GivenName), 49)),
-                       pos[0] / LEPTONS_PER_CELL, pos[1] / LEPTONS_PER_CELL, pass, {}};
+                       pos[0] / LEPTONS_PER_CELL, pos[1] / LEPTONS_PER_CELL, pass, type, {}};
                 found = tracker.objects.emplace(id, std::move(s)).first;
                 if (!batch.reset) batch.events.push_back(event_text("created", frame, id, found->second));
             }
@@ -319,8 +426,13 @@ void scan_objects(Batch &batch, Json &j, Ptr player, int game, int frame) {
             if (seen.house != owner) {
                 int from = seen.house;
                 seen.house = owner;
+                // A capture also reports a kill.
+                tracker.kills.erase(id);
                 batch.events.push_back(event_text("owner_changed", frame, id, seen, from));
             }
+            if (kind.list == rva::Buildings && at<int>(object, TechnoClass_::CurrentMission) != BUILDUP_MISSION)
+                for (int i = 0; i < 4; i++)
+                    if (at<int>(type, BuildingTypeClass_::ToBuild) == KINDS[i].builds) tracker.scores[owner].can_build[i] = true;
             if (visible) write_object(j, object, type, house, kind, seen);
         }
     }
@@ -328,10 +440,12 @@ void scan_objects(Batch &batch, Json &j, Ptr player, int game, int frame) {
 
     for (auto it = tracker.objects.begin(); it != tracker.objects.end(); ) {
         if (it->second.pass != pass) {
-            batch.events.push_back(event_text("removed", frame, it->first, it->second));
+            note_removal(batch, it->first, it->second, player, game, frame);
             it = tracker.objects.erase(it);
         } else {
-            tracker.counts[it->second.house][it->second.kind->name]++;
+            const Seen &seen = it->second;
+            tracker.counts[seen.house][seen.kind->name]++;
+            tracker.scores[seen.house].value[type_category(*seen.kind, seen.type_data)] += at<int>(seen.type_data, TechnoTypeClass_::Cost);
             ++it;
         }
     }
@@ -359,6 +473,9 @@ void publish(Batch &batch, int build_us) {
     shared.head = std::move(batch.head);
     shared.players = std::move(batch.players);
     shared.objects = std::move(batch.objects);
+    shared.score = std::move(batch.score);
+    if (!batch.types.empty()) shared.types = std::move(batch.types);
+    if (!batch.map.empty()) shared.map = std::move(batch.map);
     if (!batch.sample.empty()) shared.history.push_back(std::move(batch.sample));
     if (shared.history.size() > MAX_HISTORY) shared.history.pop_front();
     for (std::string &e : batch.events) shared.events.emplace_back(++shared.event_id, std::move(e));
@@ -388,6 +505,7 @@ void take_snapshot() {
         tracker.last_tick = now;
         tracker.scenario = map;
     }
+    int passed = batch.reset ? 0 : frame - tracker.last_frame;
     tracker.last_frame = frame;
 
     Json head;
@@ -399,19 +517,33 @@ void take_snapshot() {
     Json objects;
     scan_objects(batch, objects, player, game, frame);
     batch.objects = std::move(objects.text);
+    update_scores(frame, passed);
+
+    bool local = game == 0 || game == 5;
+    int explorer = local || !player ? -1 : at<int>(player, HouseClass_::HeapID);
+    if (batch.reset) batch.types = types_text();
+    if (tracker.last_map < 0 || frame - tracker.last_map >= MAP_FRAMES) {
+        tracker.last_map = frame;
+        batch.map = map_text(scenario, explorer);
+    }
+    if (batch.reset) start_recording(batch.head, batch.map, map, !local, player ? at<int>(player, HouseClass_::HeapID) : -1);
+    record_snapshot(frame, explorer, [&](Ptr house) { return house_visible(house, player, game); });
 
     bool sampling = tracker.last_sample < 0 || frame - tracker.last_sample >= HISTORY_FRAMES;
-    Json players, sample;
+    Json players, sample, scores;
     players.open('[');
+    scores.open('[');
     sample.open('{').key("frame").num(frame).key("players").open('[');
     for (Ptr house : global_list(rva::Houses)) {
         if (!house || !house_visible(house, player, game)) continue;
         write_player(players, house, player, frame);
         write_sample(sample, house);
+        write_score(scores, at<int>(house, HouseClass_::HeapID));
         note_defeat(batch, house, frame);
     }
     players.close(']');
     batch.players = std::move(players.text);
+    batch.score = std::move(scores.close(']').text);
     if (sampling) {
         tracker.last_sample = frame;
         batch.sample = std::move(sample.close(']').close('}').text);
@@ -460,7 +592,7 @@ std::string header_text() {
     j.key("in_game").flag(hooked && shared.update && at<bool>(image(), rva::GameActive));
     j.key("match").num(shared.match).key("update").num(shared.update);
     j.key("age_ms").num(shared.update ? GetTickCount64() - shared.tick : -1);
-    j.key("build_us").num(shared.build_us);
+    j.key("build_us").num(shared.build_us).key("recorded_bytes").num(recorded_bytes);
     return j.text;
 }
 
@@ -496,6 +628,20 @@ bool Telemetry::install_hook() {
     at<int>(site, 1) = int(reinterpret_cast<Ptr>(thunk) - (site + 5));
     VirtualProtect(site, 5, old, &old);
     FlushInstructionCache(GetCurrentProcess(), site, 5);
+    // Swap the engine's kill functions.
+    struct Slot { size_t slot, original; void *hook; };
+    const Slot slots[] = {
+        {rva::BuildingKillSlot, rva::TechnoKill, reinterpret_cast<void *>(&on_kill<rva::TechnoKill, 0>)},
+        {rva::InfantryKillSlot, rva::TechnoKill, reinterpret_cast<void *>(&on_kill<rva::TechnoKill, 1>)},
+        {rva::AircraftKillSlot, rva::TechnoKill, reinterpret_cast<void *>(&on_kill<rva::TechnoKill, 3>)},
+        {rva::UnitKillSlot, rva::UnitKill, reinterpret_cast<void *>(&on_kill<rva::UnitKill, 2>)},
+    };
+    for (const Slot &s : slots) {
+        Ptr place = image() + s.slot;
+        if (at<Ptr>(place, 0) != image() + s.original || !VirtualProtect(place, 8, PAGE_READWRITE, &old)) continue;
+        at<void *>(place, 0) = s.hook;
+        VirtualProtect(place, 8, old, &old);
+    }
     return hooked = true;
 }
 
@@ -506,12 +652,14 @@ std::string Telemetry::health_json() {
     return header_text() + "}";
 }
 
-std::string Telemetry::state_json(bool with_objects) {
+std::string Telemetry::state_json(bool players, bool objects, bool score) {
     std::lock_guard guard(shared.lock);
     std::string out = header_text();
     if (shared.update) {
-        out += "," + shared.head + ",\"players\":" + shared.players;
-        if (with_objects) out += ",\"objects\":" + shared.objects;
+        out += "," + shared.head;
+        if (players) out += ",\"players\":" + shared.players;
+        if (score) out += ",\"score\":" + shared.score;
+        if (objects) out += ",\"objects\":" + shared.objects;
     }
     return out + "}";
 }
@@ -519,6 +667,16 @@ std::string Telemetry::state_json(bool with_objects) {
 std::string Telemetry::objects_json() {
     std::lock_guard guard(shared.lock);
     return shared.update ? shared.objects : "[]";
+}
+
+std::string Telemetry::types_json() {
+    std::lock_guard guard(shared.lock);
+    return shared.types;
+}
+
+std::string Telemetry::map_json() {
+    std::lock_guard guard(shared.lock);
+    return shared.map;
 }
 
 std::string Telemetry::history_json() {

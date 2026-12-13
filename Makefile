@@ -69,6 +69,10 @@ tui:
 report:
 	python3 report.py "$$(ls -t "$(GAME)"/Telemetry/*.jsonl* | head -1)"
 
+# Serves the newest recording, without game.
+replay:
+	python3 test/replay.py "$$(ls -t "$(GAME)"/Telemetry/*.jsonl* | head -1)" --port $(PORT)
+
 # Starts the game through Steam.
 run:
 	steam steam://rungameid/2229880
@@ -95,4 +99,4 @@ package: fetch
 clean:
 	rm -rf build
 
-.PHONY: all deps build deploy undeploy remote serve tui report run test fetch package clean
+.PHONY: all deps build deploy undeploy remote serve tui report run test fetch package clean replay

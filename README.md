@@ -11,6 +11,7 @@ make          # build version.dll and copy it to the game
 make run      # start the game through Steam
 make tui      # follow the game in a terminal
 make serve    # open the web interface
+make replay   # serve a recording without the game
 make report   # sum up the newest recorded match
 make undeploy # remove the mod
 make remote   # build for a Windows PC and copy it there
@@ -59,6 +60,35 @@ programs still read everything in a local game.
 
 The page uses no game artwork, sounds, fonts or logos. Icons and map graphics are drawn for this
 project.
+
+## Nightly build
+
+GitHub builds the mod every night against the newest OpenTS release. The `nightly` pre-release holds
+`version.dll` and the zip. If your `Game.exe` differs from that release, the mod stays off: build it
+yourself then.
+
+## Without the game
+
+`test/replay.py` serves the web interface from a recording, so you can work on the page without the
+game. Edits to `src/dashboard.html` show after a reload.
+
+```
+python3 test/replay.py FILE --frame 96000   # stop at this moment
+python3 test/replay.py FILE --play 4        # play on at four times speed
+```
+
+It differs from the mod: it shows every object as seen, so fair play hides no enemy units. Idle
+production stays 0, superweapon names come from their ids, and your name reads `burchet`.
+
+## Screenshots
+
+Taken from a replayed skirmish.
+
+![Tactical](docs/screenshots/tactical.png)
+![Intel](docs/screenshots/intel.png)
+![Forces](docs/screenshots/forces.png)
+![Database](docs/screenshots/database.png)
+![Debrief](docs/screenshots/debrief.png)
 
 ## API
 

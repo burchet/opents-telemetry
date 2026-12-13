@@ -14,7 +14,9 @@
 - Recordings hold raw values only. Put derived numbers in `report.py`, never in `recorder.h`.
 - Raise `format` in `recorder.h` when recorded lines change meaning. `report.py` must still read
   old files.
-- `src/dashboard.html` is one file without outside requests. Add no game artwork, EA owns it.
+- `src/dashboard.html` is one file without outside requests. EA owns the game's art, sounds, fonts and logos:
+  draw everything new. Run `font.py` after a glyph change.
+- Pass every new enemy value through `secret()` in the page, or fair play leaks it.
 - Keep IP addresses out of recordings (`PRIVATE` in `gen_offsets.py`).
 - Build in the arch distrobox. Test with `make test` before `make deploy`.
 - Commit only as burchet.

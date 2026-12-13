@@ -75,6 +75,7 @@ struct Seen {
     unsigned pass;
     Ptr type_data;
     int cargo[4] = {};
+    bool seen = true;
 };
 
 struct Kill {
@@ -272,7 +273,7 @@ std::string event_text(const char *what, int frame, int id, const Seen &s, int f
     if (from >= 0) j.key("from_house").num(from);
     if (killer >= 0) j.key("by").num(killer);
     j.key("kind").str(s.kind->name).key("type").str(s.type.c_str()).key("name").str(s.name.c_str());
-    j.key("cell").open('[').num(s.x).num(s.y).close(']').close('}');
+    j.key("cell").open('[').num(s.x).num(s.y).close(']').key("seen").flag(s.seen).close('}');
     return j.text;
 }
 
@@ -290,6 +291,7 @@ void write_object(Json &j, Ptr object, Ptr type, Ptr house, const Kind &kind, Se
     j.key("mission").str(label(MISSIONS, at<int>(object, TechnoClass_::CurrentMission)));
     j.key("rank").str(experience >= 2 ? "elite" : experience >= 1 ? "veteran" : "rookie");
     j.key("ammo").num(at<int>(object, TechnoClass_::Ammo));
+    j.key("seen").flag(seen.seen);
     j.key("selected").flag(at<bool>(object, TechnoClass_::IsSelected));
     if (kind.list == rva::Buildings)
         j.key("repairing").flag(at<bool>(object, BuildingClass_::IsRepairing));
@@ -415,12 +417,13 @@ void scan_objects(Batch &batch, Json &j, Ptr player, int game, int frame) {
                 if (!visible) continue;
                 Seen s{owner, &kind, std::string(&at<char>(type, AbstractTypeClass_::IniName), strnlen(&at<char>(type, AbstractTypeClass_::IniName), 25)),
                        std::string(&at<char>(type, AbstractTypeClass_::GivenName), strnlen(&at<char>(type, AbstractTypeClass_::GivenName), 49)),
-                       pos[0] / LEPTONS_PER_CELL, pos[1] / LEPTONS_PER_CELL, pass, type, {}};
+                       pos[0] / LEPTONS_PER_CELL, pos[1] / LEPTONS_PER_CELL, pass, type, {}, player_sees(object, type, house, kind, player)};
                 found = tracker.objects.emplace(id, std::move(s)).first;
                 if (!batch.reset) batch.events.push_back(event_text("created", frame, id, found->second));
             }
             Seen &seen = found->second;
             seen.pass = pass;
+            seen.seen = player_sees(object, type, house, kind, player);
             seen.x = pos[0] / LEPTONS_PER_CELL;
             seen.y = pos[1] / LEPTONS_PER_CELL;
             if (seen.house != owner) {
@@ -524,7 +527,7 @@ void take_snapshot() {
     if (batch.reset) batch.types = types_text();
     if (tracker.last_map < 0 || frame - tracker.last_map >= MAP_FRAMES) {
         tracker.last_map = frame;
-        batch.map = map_text(scenario, explorer);
+        batch.map = map_text(scenario, explorer, player ? at<int>(player, HouseClass_::HeapID) : -1);
     }
     if (batch.reset) start_recording(batch.head, batch.map, map, !local, player ? at<int>(player, HouseClass_::HeapID) : -1);
     record_snapshot(frame, explorer, [&](Ptr house) { return house_visible(house, player, game); });

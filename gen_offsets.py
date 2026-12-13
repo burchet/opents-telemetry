@@ -19,7 +19,7 @@ FIELDS = {
     "TechnoTypeClass": ["Cost", "Capacity", "SightRange", "Level", "DeploysInto"],
     "TechnoClass": [
         "ID", "Strength", "IsInLimbo", "IsSelected", "IsActive", "Position",
-        "CurrentMission", "Veterancy", "House", "TarCom", "Ammo", "Storage"],
+        "CurrentMission", "Veterancy", "House", "TarCom", "Ammo", "Storage", "Cloak", "Layer"],
     "UnitClass": ["Class"],
     "UnitTypeClass": ["IsToHarvest", "IsToVeinHarvest"],
     "BuildingTypeClass": ["Size", "ToBuild", "Power", "Drain", "IsWall", "IsConstructionYard", "IsRefinery", "IsBaseDefense"],
@@ -34,7 +34,7 @@ FIELDS = {
     "TiberiumClass": ["CreditValue", "Overlay", "Variety", "RampVariety"],
     "OverlayTypeClass": ["HeapID"],
     "MapClass": ["PlayRect", "LocalRect", "Array"],
-    "CellClass": ["Overlay", "OverlayData", "Land", "Height", "IsMapped"],
+    "CellClass": ["Overlay", "OverlayData", "Land", "Height", "IsMapped", "IsFogMapped"],
     "ScenarioClass": ["ScenarioName", "Description", "Waypoint"],
     "SessionClass": ["Type"],
 }
@@ -53,7 +53,7 @@ MAX_ARRAY = 32
 GLOBALS = ["Houses", "Units", "Infantry", "Buildings", "Aircraft", "Factories", "Tiberiums",
            "BuildingTypes", "InfantryTypes", "UnitTypes", "AircraftTypes", "Map",
            "PlayerPtr", "Scen", "Session", "Frame", "GameActive"]
-ENUMS = ["RTTI_BUILDINGTYPE", "RTTI_INFANTRYTYPE", "RTTI_UNITTYPE", "RTTI_AIRCRAFTTYPE"]
+ENUMS = ["RTTI_BUILDINGTYPE", "RTTI_INFANTRYTYPE", "RTTI_UNITTYPE", "RTTI_AIRCRAFTTYPE", "CLOAKED", "LAYER_UNDERGROUND"]
 KILL = "?Record_The_Kill@%s@@UEAAXPEAV%s@@Z"
 KILL_SLOTS = {
     "Building": ("??_7BuildingClass@@6B@", KILL % ("TechnoClass", "1")),

@@ -2,121 +2,154 @@
 <html lang="en" data-side="GDI">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Tiberian Sun command</title>
+<title>Battle command</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l6 3.5v7L8 15l-6-3.5v-7z' fill='%23e8bc48'/%3E%3C/svg%3E">
 <style>
-:root { color-scheme: dark; --main: #e8bc48; --dim: #a98f4e; --line: #5c5030; --page: #0a0906; --panel: #14130d; --metal: #2a2619; --metal2: #1b1910; --ink: #ece6d2; --grid: #2c281b;
-  --good: #35d07f; --warn: #f2b12e; --bad: #ff5a4a;
-  --s0: #338ced; --s1: #e76624; --s2: #00a888; --s3: #d28e05; --s4: #e24d8b; --s5: #0aac23; --s6: #9887ef; --s7: #eb6263; }
-[data-side=Nod] { --main: #ff5d48; --dim: #bd7a70; --line: #66302a; --page: #0a0605; --panel: #150c0b; --metal: #2e1a17; --metal2: #1d100e; --ink: #f1e2de; --grid: #33201d; }
+@font-face { font-family: "Command Pixel"; src: url(data:font/woff;base64,PIXEL_FONT) format("woff"); }
+:root { color-scheme: dark; --page: #0b0b08; --lit: #a9a58c; --steel: #6e6b56; --steel2: #57543f; --shade: #2b291d; --dark: #12110b;
+  --screen: #06120a; --main: #ffc928; --glow: #ffc92866; --ink: #d8f5c8; --dim: #7fa374; --grid: #17331e; --line: #2d5a37; --label: #16140a; --stripe: #ffc928;
+  --good: #3fe05a; --warn: #ffb020; --bad: #ff4a3a;
+  --s0: #c89400; --s1: #3878f0; --s2: #e23030; --s3: #00a0b0; --s4: #e87018; --s5: #e058a0; --s6: #9858e8; --s7: #12a050;
+  --pixel: "Command Pixel", Verdana, "DejaVu Sans", sans-serif;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .35' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  --rivet: radial-gradient(circle at 5px 5px, #e9e5cc 0 1px, #8a8670 1px 3px, #1a190f 3px 4.5px, #0000 5px); }
+[data-side=Nod] { --page: #0a0707; --lit: #a08a86; --steel: #5d4a48; --steel2: #453433; --shade: #221716; --dark: #100909;
+  --screen: #120505; --main: #ff3b28; --glow: #ff3b2866; --ink: #ffd9cf; --dim: #b98078; --grid: #371512; --line: #66261f; --label: #160403; --stripe: #d42a1c; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--page); color: var(--ink); font: 13px/1.35 "Bahnschrift", "Roboto Condensed", "DejaVu Sans Condensed", "Arial Narrow", sans-serif; font-variant-numeric: tabular-nums;
-  display: grid; grid-template: "top top" 46px "stage side" minmax(0, 1fr) "log side" 170px / minmax(0, 1fr) 316px; gap: 6px; padding: 6px; }
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; background: linear-gradient(var(--metal), var(--metal2)); border: 1px solid var(--line); border-top-color: var(--dim); padding: 4px 10px; }
-button:hover { color: var(--main); }
-button[aria-pressed=true], button[aria-selected=true] { background: var(--main); color: #110d04; border-color: var(--main); }
-:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--main); }
-.panel { background: var(--panel); border: 1px solid var(--line); box-shadow: inset 0 0 0 2px var(--page), inset 0 0 0 3px var(--grid); position: relative; min-width: 0; min-height: 0; }
+body { background: var(--page); color: var(--ink); font: 11px/1.45 Verdana, Tahoma, "DejaVu Sans", sans-serif; font-variant-numeric: tabular-nums;
+  display: grid; grid-template: "top top" 62px "stage side" minmax(0, 1fr) "log side" 182px / minmax(0, 1fr) 336px; gap: 2px; padding: 2px; }
+button, input, select { font: inherit; color: inherit; border-radius: 0; }
+:focus-visible { outline: 2px dashed var(--ink); outline-offset: -5px; }
+
+/* Raised steel and sunken screens. */
+.plate { background: var(--rivet) 3px 3px / 10px 10px no-repeat, var(--rivet) calc(100% - 3px) 3px / 10px 10px no-repeat, var(--rivet) 3px calc(100% - 3px) / 10px 10px no-repeat, var(--rivet) calc(100% - 3px) calc(100% - 3px) / 10px 10px no-repeat,
+    var(--grain), linear-gradient(170deg, var(--steel), var(--steel2) 60%, var(--shade) 130%);
+  border: 4px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); outline: 1px solid #000; outline-offset: -1px; position: relative; min-width: 0; min-height: 0; }
+.screen { background: var(--screen); border: 4px solid; border-color: #000 var(--lit) var(--lit) #000; box-shadow: inset 0 0 0 1px #000, inset 0 0 24px #000c; position: relative; min-width: 0; min-height: 0; }
+.lines::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, #0000 0 2px, #0003 2px 4px); z-index: 2; }
+button { cursor: pointer; font: 16px/1 var(--pixel); text-transform: uppercase; color: #fff3c9; text-shadow: 2px 2px 0 #000; padding: 7px 10px 6px;
+  background: var(--grain), linear-gradient(var(--steel), var(--steel2) 50%, var(--shade)); border: 3px solid; border-color: #b9b598 var(--dark) var(--dark) #b9b598; outline: 2px solid #000; outline-offset: 0; }
+[data-side=Nod] button { border-color: #b3938e var(--dark) var(--dark) #b3938e; color: #ffe4dc; }
+button:hover:not(:disabled) { filter: brightness(1.18); }
+button:active:not(:disabled), button[aria-pressed=true], button[aria-selected=true], [data-side=Nod] button[aria-pressed=true], [data-side=Nod] button[aria-selected=true] { background: linear-gradient(#0a0a06, var(--shade)); color: var(--main); text-shadow: 0 0 6px var(--glow); border-color: #000 var(--steel) var(--steel) #000; }
+button:disabled { cursor: default; opacity: .6; }
+h2 { margin: 0; font: 16px/1 var(--pixel); text-transform: uppercase; color: var(--main); text-shadow: 2px 2px 0 #000; }
 .icon { fill-rule: evenodd; width: 1.2em; height: 1.2em; fill: currentColor; vertical-align: -.22em; }
 .soft { color: var(--dim); }
-.key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; flex: none; box-shadow: 0 0 0 1px var(--page); }
+.key { display: inline-block; width: 11px; height: 11px; margin-right: 6px; flex: none; border: 2px solid; border-color: #fff6 #0008 #0008 #fff6; box-shadow: 0 0 0 1px #000; vertical-align: -1px; }
+::-webkit-scrollbar { width: 17px; height: 17px; background: var(--dark); }
+::-webkit-scrollbar-thumb { background: linear-gradient(90deg, var(--lit), var(--steel) 40%, var(--steel2)); border: 3px solid; border-color: #dcd8bd var(--shade) var(--shade) #dcd8bd; }
+::-webkit-scrollbar-corner { background: var(--dark); }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-color: var(--steel) var(--dark); } }
 
-header { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 0 12px; overflow: hidden; }
-header h1 { font-size: 17px; letter-spacing: .2em; margin: 0; color: var(--main); text-transform: uppercase; white-space: nowrap; }
-#place { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-nav { display: flex; gap: 4px; margin-left: auto; }
-nav button { letter-spacing: .08em; text-transform: uppercase; }
-#link { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-#link i { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
-#link[data-state=live] i { background: var(--good); }
-#link[data-state=paused] i { background: var(--warn); }
+header { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 20px; }
+header h1 { font: 24px/1 var(--pixel); margin: 0; color: var(--main); text-transform: uppercase; white-space: nowrap; text-shadow: 3px 3px 0 #000; }
+.readout { display: flex; align-items: center; gap: 12px; padding: 7px 12px; font: 16px/1 var(--pixel); text-transform: uppercase; color: var(--main); white-space: nowrap; overflow: hidden; }
+#place { flex: 1; min-width: 60px; }
+#place span { overflow: hidden; text-overflow: ellipsis; }
+.hazard { align-self: stretch; width: 44px; margin: 9px 0; flex: none; border: 3px solid; border-color: #000 var(--lit) var(--lit) #000; background: repeating-linear-gradient(-45deg, var(--stripe) 0 9px, #0c0b06 9px 18px); }
+nav { display: flex; gap: 5px; }
+#link i { width: 12px; height: 12px; background: var(--bad); box-shadow: 0 0 8px var(--bad); flex: none; }
+#link[data-state=live] i { background: var(--good); box-shadow: 0 0 8px var(--good); }
+#link[data-state=paused] i { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
 
-#stage { grid-area: stage; overflow: hidden; }
-.view { position: absolute; inset: 4px; overflow: auto; padding: 12px; }
+#stage { grid-area: stage; padding: 12px; }
+#stage > .screen { position: absolute; inset: 12px; overflow: hidden; }
+.view { position: absolute; inset: 0; overflow: auto; padding: 14px; }
 .view[hidden] { display: none; }
 #view-tactical { padding: 0; overflow: hidden; }
+canvas { image-rendering: pixelated; }
 #field { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
 #field.drag { cursor: grabbing; }
-.tools { position: absolute; left: 8px; top: 8px; display: flex; gap: 4px; }
-.tools button { opacity: .92; }
-#card { position: absolute; left: 8px; bottom: 8px; width: 262px; padding: 10px 12px; background: color-mix(in srgb, var(--panel) 93%, transparent); border: 1px solid var(--line); }
+.tools { position: absolute; left: 10px; top: 10px; display: flex; gap: 5px; z-index: 3; flex-wrap: wrap; }
+#card { position: absolute; left: 10px; bottom: 10px; width: 278px; padding: 14px; z-index: 3; }
 #card[hidden] { display: none; }
-#card strong { font-size: 15px; }
-#card button { position: absolute; right: 6px; top: 6px; padding: 0 7px; }
+#card .screen { padding: 8px 10px; }
+#card strong { font: 16px/1.1 var(--pixel); text-transform: uppercase; color: var(--main); display: block; padding-right: 30px; }
+#card button { position: absolute; right: 14px; top: 14px; padding: 4px 6px 3px; z-index: 1; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; margin: 8px 0 0; }
-dt { color: var(--dim); } dd { margin: 0; text-align: right; }
-.bar { height: 8px; background: var(--page); border: 1px solid var(--line); margin-top: 6px; }
-.bar i { display: block; height: 100%; }
-#standby { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: repeating-linear-gradient(0deg, #0000 0 3px, #0004 3px 4px), var(--panel); gap: 8px; }
+dt { color: var(--dim); } dd { margin: 0; text-align: right; font-weight: 700; }
+.bar { height: 12px; background: #000; border: 2px solid; border-color: #000 var(--steel) var(--steel) #000; margin-top: 8px; }
+.bar i { display: block; height: 100%; mask: repeating-linear-gradient(90deg, #000 0 6px, #0000 6px 8px); }
+#standby { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; background: var(--screen); gap: 18px; z-index: 4; font: 16px/1.3 var(--pixel); text-transform: uppercase; }
 #standby[hidden] { display: none; }
-#standby b { font-size: 26px; letter-spacing: .22em; text-transform: uppercase; color: var(--main); }
+#standby b { font-size: 48px; line-height: 1; color: var(--main); text-shadow: 4px 4px 0 #000, 0 0 18px var(--glow); font-weight: 400; }
+#standby .hazard { width: 420px; max-width: 80vw; height: 26px; margin: 0; align-self: auto; }
 
-#side { grid-area: side; display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow: hidden; }
-#radar { position: relative; background: #050604; border: 1px solid var(--line); height: 172px; flex: none; }
+#side { grid-area: side; display: flex; flex-direction: column; gap: 7px; padding: 14px 12px 12px; overflow: hidden; }
+#radar { height: 178px; flex: none; }
 #radar canvas { width: 100%; height: 100%; display: block; cursor: pointer; touch-action: none; }
-#money { display: flex; justify-content: space-between; align-items: baseline; background: var(--page); border: 1px solid var(--line); padding: 2px 10px; }
-#credits { font-size: 25px; color: var(--main); letter-spacing: .05em; }
-#commanders { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-#commanders button { display: flex; align-items: center; padding: 3px 7px; overflow: hidden; white-space: nowrap; }
-#commanders button span:last-child { overflow: hidden; text-overflow: ellipsis; }
+#money { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px 4px; font: 16px/1 var(--pixel); color: var(--dim); text-transform: uppercase; }
+#credits { font-size: 24px; color: var(--good); text-shadow: 0 0 8px #3fe05a66; }
+#commanders { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 7px; padding: 2px; }
+#commanders button { display: flex; align-items: center; padding: 5px 6px 4px; overflow: hidden; white-space: nowrap; font: 700 11px/1.2 Verdana, "DejaVu Sans", sans-serif; text-transform: none; }
+#commanders button span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; flex: 1; text-align: left; }
 #commanders .out { text-decoration: line-through; }
-.base { flex: 1; min-height: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 6px; }
-#power { position: relative; border: 1px solid var(--line); background: var(--page); }
-#power i { position: absolute; left: 2px; right: 2px; bottom: 2px; mask: repeating-linear-gradient(0deg, #000 0 4px, #0000 4px 6px); transition: height .4s; }
-#power b { position: absolute; left: -2px; right: -2px; height: 2px; background: var(--ink); transition: bottom .4s; }
-.build { display: flex; flex-direction: column; min-height: 0; gap: 4px; }
-#tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
-#tabs button { padding: 4px 0; font-size: 15px; position: relative; }
-#tabs button.busy::after { content: ""; position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; background: var(--good); }
-#cameos { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 66px; gap: 4px; align-content: start; scrollbar-width: thin; }
-.cameo { position: relative; padding: 0; overflow: hidden; display: block; }
-.cameo .icon { position: absolute; left: 50%; top: 7px; width: 34px; height: 34px; margin-left: -17px; color: var(--main); }
-.cameo em { position: absolute; inset: auto 0 0; background: #000a; color: var(--ink); font-style: normal; font-size: 10.5px; line-height: 12px; padding: 1px 3px; max-height: 26px; overflow: hidden; }
-.cameo u { position: absolute; right: 3px; top: 1px; text-decoration: none; font-weight: 700; color: var(--ink); text-shadow: 0 0 3px #000, 0 0 3px #000; }
-.cameo s { position: absolute; inset: 0; text-decoration: none; display: grid; place-content: center; font-weight: 700; font-size: 14px; color: #fff; text-shadow: 0 0 4px #000, 0 0 4px #000; padding-bottom: 16px;
-  background: conic-gradient(#0000 calc(var(--p) * 1%), #000b 0); }
-.cameo[aria-pressed=true] { background: linear-gradient(var(--metal), var(--metal2)); outline: 2px solid var(--main); outline-offset: -2px; }
-#supers { display: grid; gap: 3px; }
-#supers div { display: flex; justify-content: space-between; border: 1px solid var(--line); background: var(--page); padding: 2px 8px; }
-#supers .ready { color: var(--bad); font-weight: 700; }
+.base { flex: 1; min-height: 0; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 7px; }
+#power i { position: absolute; left: 3px; right: 3px; bottom: 3px; mask: repeating-linear-gradient(0deg, #000 0 6px, #0000 6px 8px); transition: height .4s steps(8); }
+#power b { position: absolute; left: -4px; right: -4px; height: 4px; background: #fff; border: 1px solid #000; transition: bottom .4s steps(8); }
+.build { display: flex; flex-direction: column; min-height: 0; gap: 7px; }
+#tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 2px; }
+#tabs button { padding: 4px 0; font-size: 20px; position: relative; text-shadow: none; }
+#tabs button.busy::after { content: ""; position: absolute; right: 3px; top: 3px; width: 7px; height: 7px; background: var(--good); box-shadow: 0 0 6px var(--good), 0 0 0 1px #000; }
+#cameos { flex: 1; overflow-y: scroll; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 64px; gap: 4px; align-content: start; padding: 4px; }
+.cameo { position: relative; padding: 0; overflow: hidden; display: block; outline-width: 1px; border-width: 2px; background: linear-gradient(180deg, #3c5570, #8a7a52 58%, #4b3d22 58%, #2c2413); }
+[data-side=Nod] .cameo { background: linear-gradient(180deg, #3a1420, #a1472a 58%, #40201a 58%, #1f0f0c); }
+.cameo .icon { position: absolute; left: 50%; top: 4px; width: 36px; height: 36px; margin-left: -18px; color: #d9d4bb; filter: drop-shadow(2px 2px 0 #000); }
+.cameo em { position: absolute; inset: auto 0 0; background: #000b; color: #fff; font: 700 9px/10px Verdana, "DejaVu Sans Condensed", sans-serif; text-shadow: none; text-transform: none; padding: 1px 2px 2px; max-height: 23px; overflow: hidden; }
+.cameo u { position: absolute; right: 3px; top: 3px; text-decoration: none; font: 16px/1 var(--pixel); color: #fff; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; z-index: 1; }
+.cameo s { position: absolute; inset: 0; text-decoration: none; display: grid; place-content: center; font: 16px/1 var(--pixel); color: var(--good); text-shadow: 2px 2px 0 #000, -1px -1px 0 #000; padding-bottom: 14px; background: conic-gradient(#0000 calc(var(--p) * 1%), #000b 0); }
+.cameo s b { font-weight: 400; background: #000c; padding: 2px 3px 1px 5px; }
+.cameo[aria-pressed=true] { border-color: var(--main); background: linear-gradient(180deg, #3c5570, #8a7a52 58%, #4b3d22 58%, #2c2413); }
+[data-side=Nod] .cameo[aria-pressed=true] { background: linear-gradient(180deg, #3a1420, #a1472a 58%, #40201a 58%, #1f0f0c); }
+#supers:empty { display: none; }
+#supers { padding: 4px 8px; font: 16px/1.3 var(--pixel); text-transform: uppercase; color: var(--main); }
+#supers div { display: flex; justify-content: space-between; gap: 8px; }
+#supers span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#supers .ready { color: var(--bad); text-shadow: 0 0 8px var(--bad); }
 
-#log { grid-area: log; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 8px 12px; }
-#eva { display: flex; gap: 10px; align-items: center; padding-bottom: 5px; border-bottom: 1px solid var(--grid); }
-#line { font-size: 15px; letter-spacing: .04em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#events { list-style: none; margin: 4px 0 0; padding: 0; overflow-y: auto; scrollbar-width: thin; }
-#events button { background: none; border: 0; padding: 1px 0; text-align: left; width: 100%; }
-#events time { color: var(--dim); display: inline-block; width: 48px; }
-.lossy { color: var(--bad); }
+#log { grid-area: log; padding: 12px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 7px; }
+#comms { display: flex; gap: 12px; align-items: center; padding: 0 8px; }
+#line { font: 16px/1 var(--pixel); text-transform: uppercase; flex: 1; padding: 7px 10px 5px; white-space: nowrap; overflow: hidden; color: var(--good); }
+#stats { color: #fff3c9; text-shadow: 1px 1px 0 #000; font-weight: 700; }
+#events { list-style: none; margin: 0; padding: 4px 8px; overflow-y: scroll; }
+#events button { background: none; border: 0; outline: 0; padding: 1px 0; text-align: left; width: 100%; font: 700 11px/1.45 Verdana, "DejaVu Sans", sans-serif; text-transform: none; color: var(--ink); text-shadow: none; }
+#events .soft { font-weight: 400; }
+#events time { color: var(--main); display: inline-block; width: 52px; }
+#line.lossy, .lossy { color: var(--bad); }
 
-.charts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
-.chart { border: 1px solid var(--grid); padding: 10px; min-width: 0; }
-.plot { position: relative; }
+.charts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(370px, 100%), 1fr)); }
+.chart { border: 3px solid; border-color: var(--line) #000 #000 var(--line); background: #0004; padding: 10px; min-width: 0; }
+.plot { position: relative; margin-top: 8px; }
 .plot svg { display: block; width: 100%; height: auto; }
 .plot text { fill: var(--dim); font-size: 11px; }
-.plot .name { fill: var(--ink); }
-.tip { position: absolute; top: 6px; pointer-events: none; background: var(--page); border: 1px solid var(--line); padding: 6px 8px; display: none; z-index: 1; white-space: nowrap; }
-.legend { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 0 0 12px; }
+.tip { position: absolute; top: 6px; pointer-events: none; background: #000; border: 3px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); padding: 6px 8px; display: none; z-index: 1; white-space: nowrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 12px; font-weight: 700; }
 .legend span { display: flex; align-items: center; }
 .scroll { overflow-x: auto; margin-top: 14px; }
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
-th { color: var(--dim); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
-th button { background: none; border: 0; padding: 0; color: inherit; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; }
+th, td { text-align: right; padding: 4px 8px; white-space: nowrap; }
+td { border-bottom: 1px solid var(--grid); }
+tbody tr:nth-child(even) td { background: #ffffff08; }
+th { position: sticky; top: 0; z-index: 1; color: var(--label); background: linear-gradient(var(--lit), var(--steel) 45%, var(--steel2)); border: 2px solid; border-color: #dcd8bd var(--shade) var(--shade) #dcd8bd; }
+[data-side=Nod] th { color: #fff; border-color: #d0b4af var(--shade) var(--shade) #d0b4af; }
+th button { background: none; border: 0; outline: 0; padding: 0; color: inherit; font: 700 11px/1.3 Verdana, "DejaVu Sans", sans-serif; text-transform: none; text-shadow: none; }
 th:first-child, td:first-child, .text { text-align: left; }
 tbody tr[data-id] { cursor: pointer; }
-tbody tr[data-id]:hover { background: var(--metal); }
+tbody tr[data-id]:hover td { background: var(--grid); }
 #view-forces, #view-database { padding-top: 0; }
-.filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 0 8px; }
-.filters input, .filters select { background: var(--page); border: 1px solid var(--line); padding: 4px 8px; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 12px 0 10px; }
+.filters input, .filters select { background: #000; border: 3px solid; border-color: #000 var(--steel) var(--steel) #000; padding: 5px 8px; color: var(--main); font-weight: 700; }
+.filters input[type=checkbox] { appearance: none; width: 18px; height: 18px; padding: 0; vertical-align: -5px; }
+.filters input[type=checkbox]:checked { background: var(--main); box-shadow: inset 0 0 0 2px #000; }
 
+@media (max-width: 1250px) { #place, header .hazard { display: none; } nav { margin-left: auto; } }
 @media (max-width: 900px) {
   html, body { height: auto; }
-  body { grid-template: "top" auto "stage" 62vh "side" auto "log" 200px / minmax(0, 1fr); }
-  header { flex-wrap: wrap; padding: 8px; } nav { margin: 0; flex-wrap: wrap; }
-  #cameos { max-height: 280px; }
+  body { grid-template: "top" auto "stage" 62vh "side" auto "log" 220px / minmax(0, 1fr); }
+  header { flex-wrap: wrap; padding: 14px; } nav { margin: 0; flex-wrap: wrap; }
+  #cameos { max-height: 280px; } #stats { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -137,22 +170,25 @@ tbody tr[data-id]:hover { background: var(--metal); }
   <symbol id="i-harvester" viewBox="0 0 24 24"><path d="M8 5h14v9H8zM2 9h5v6H2zM2 16h20v2H2zM5 17a3 3 0 1 1 0 5 3 3 0 0 1 0-5zm12 0a3 3 0 1 1 0 5 3 3 0 0 1 0-5z"/></symbol>
   <symbol id="i-walker" viewBox="0 0 24 24"><path d="M7 3h10v7H7zM17 5h6v2h-6zM8 11h3l-1 5 1 5H6l1-5zm5 0h3l2 5 1 5h-5l1-5z"/></symbol>
   <symbol id="i-aircraft" viewBox="0 0 24 24"><path d="M12 1l2 7 9 6v2l-9-2-1 5 3 3H8l3-3-1-5-9 2v-2l9-6z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M3 10h18v12H3zM6 10V6l3-4h6l3 4v4h-3V7l-2-2h-2L9 7v3zM11 14v5h2v-5z"/></symbol>
   <symbol id="i-voice" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8zM18 4q8 8 0 16l-1-2q6-6 0-12z"/></symbol>
 </svg>
 
-<header class="panel">
-  <h1>Tiberian Sun</h1>
-  <div id="place" class="soft"></div>
+<header class="plate">
+  <h1>Battle command</h1>
+  <div class="hazard"></div>
+  <div id="place" class="screen readout"><span></span></div>
   <nav role="tablist" aria-label="View">
     <button role="tab" data-view="tactical">Tactical</button>
     <button role="tab" data-view="intel">Intel</button>
     <button role="tab" data-view="forces">Forces</button>
     <button role="tab" data-view="database">Database</button>
   </nav>
-  <div id="link" data-state="lost"><i></i><span>No signal</span></div>
+  <button id="fair" aria-pressed="false" title="Show only what your side can see (P)">Fair play</button>
+  <div id="link" class="screen readout" data-state="lost"><i></i><span>No signal</span></div>
 </header>
 
-<main id="stage" class="panel">
+<main id="stage" class="plate"><div class="screen lines">
   <div id="view-tactical" class="view">
     <canvas id="field" aria-label="Tactical map"></canvas>
     <div class="tools">
@@ -161,7 +197,7 @@ tbody tr[data-id]:hover { background: var(--metal); }
       <button id="follow" aria-pressed="false" title="Move to each fight (A)">Follow fights</button>
       <button id="sight" aria-pressed="false" title="Show sight ranges (S)">Sight</button>
     </div>
-    <div id="card" hidden></div>
+    <div id="card" class="plate" hidden></div>
   </div>
   <div id="view-intel" class="view" hidden>
     <div class="legend"></div>
@@ -192,15 +228,15 @@ tbody tr[data-id]:hover { background: var(--metal); }
     </div>
     <table id="types"></table>
   </div>
-  <div id="standby"><b>Standby</b><span id="reason">Waiting for the game.</span></div>
-</main>
+  <div id="standby"><div class="hazard"></div><b>Standby</b><span id="reason">Waiting for the game.</span><div class="hazard"></div></div>
+</div></main>
 
-<aside id="side" class="panel">
-  <div id="radar"><canvas aria-label="Radar"></canvas></div>
-  <div id="money"><span class="soft" id="income"></span><span id="credits">0</span></div>
+<aside id="side" class="plate">
+  <div id="radar" class="screen lines"><canvas aria-label="Radar"></canvas></div>
+  <div id="money" class="screen"><span id="income"></span><span id="credits">0</span></div>
   <div id="commanders"></div>
   <div class="base">
-    <div id="power"><i></i><b></b></div>
+    <div id="power" class="screen"><i></i><b></b></div>
     <div class="build">
       <div id="tabs" role="tablist" aria-label="Kind">
         <button role="tab" data-kind="building" title="Structures"><svg class="icon"><use href="#i-building"/></svg></button>
@@ -208,16 +244,16 @@ tbody tr[data-id]:hover { background: var(--metal); }
         <button role="tab" data-kind="unit" title="Vehicles"><svg class="icon"><use href="#i-unit"/></svg></button>
         <button role="tab" data-kind="aircraft" title="Aircraft"><svg class="icon"><use href="#i-aircraft"/></svg></button>
       </div>
-      <div id="cameos"></div>
+      <div id="cameos" class="screen"></div>
     </div>
   </div>
-  <div id="supers"></div>
+  <div id="supers" class="screen"></div>
 </aside>
 
-<section id="log" class="panel">
-  <div id="eva"><h2>EVA</h2><span id="line">Standing by.</span><span id="stats" class="soft"></span>
+<section id="log" class="plate">
+  <div id="comms"><span id="line" class="screen">Standing by.</span><span id="stats"></span>
     <button id="voice" aria-pressed="false" title="Speak messages"><svg class="icon"><use href="#i-voice"/></svg> Voice</button></div>
-  <ul id="events"></ul>
+  <ul id="events" class="screen"></ul>
 </section>
 
 <script>
@@ -230,12 +266,16 @@ const load = path => fetch(path).then(r => { if (!r.ok) throw Error(path); retur
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 const game = { state: {}, players: [], scores: {}, objects: [], byId: new Map(), types: {}, history: [], match: null, lastEvent: 0, stamp: 0, loading: false };
-const ui = { view: 'tactical', player: null, tab: 'building', picked: null, pickedType: null, follow: false, sight: false, voice: false, moved: false, sort: { objects: ['name', 1], types: ['cost', -1] } };
+const ui = { view: 'tactical', player: null, tab: 'building', picked: null, pickedType: null, follow: false, sight: false, voice: false, fair: new URLSearchParams(location.search).has('fair') || localStorage.fair === '1', sort: { objects: ['name', 1], types: ['cost', -1] } };
 const SERIES = Array.from({ length: 8 }, (_, i) => css(`--s${i}`));
 
 const active = p => !['Neutral', 'Special'].includes(p.side) && !p.observer;
 const shown = () => game.players.filter(active).slice(0, 8);
 const focus = () => game.players.find(p => p.id === ui.player);
+const viewer = () => game.players.find(p => p.local && active(p));
+const friendly = id => { const me = viewer(); return !me || id === me.id || me.allies.includes(id); };
+const secret = id => ui.fair && !friendly(id);
+const open = () => shown().filter(p => !secret(p.id));
 const color = id => { const i = shown().findIndex(p => p.id === id); return i < 0 ? '#8d8a7c' : SERIES[i]; };
 const nameOf = id => game.players.find(p => p.id === id)?.name ?? `House ${id}`;
 const typeOf = id => game.types[id] ?? { name: id, max_health: 0, cost: 0, kind: '', category: '', sight: 0 };
@@ -246,7 +286,7 @@ const HW = 12, HH = 6, LIFT = 6, LEVEL = 104, CELL = 256;
 const project = (x, y, z = 0) => [(x - y) * HW, (x + y) * HH - z * LIFT];
 const world = { image: null, x0: 0, y0: 0, w: 1, h: 1, data: null, frame: -1e9 };
 const camera = { x: 0, y: 0, zoom: 1 };
-const LANDS = { c: [74, 63, 41], r: [96, 92, 82], w: [24, 58, 96], k: [92, 80, 62], W: [120, 120, 112], t: [66, 74, 38], b: [112, 98, 62], g: [84, 72, 48], i: [160, 182, 192], R: [100, 92, 84], T: [46, 42, 40], v: [104, 66, 32] };
+const LANDS = { c: [98, 80, 46], r: [96, 92, 82], w: [26, 66, 110], k: [104, 88, 66], W: [120, 120, 112], t: [66, 74, 38], b: [112, 98, 62], g: [112, 90, 50], i: [160, 182, 192], R: [100, 92, 84], T: [46, 42, 40], v: [104, 66, 32] };
 const shade = (c, f) => `rgb(${c.map(v => Math.min(255, Math.max(0, v * f | 0))).join()})`;
 
 function diamond(pen, x, y, w = 1, h = 1) {
@@ -255,12 +295,23 @@ function diamond(pen, x, y, w = 1, h = 1) {
   pen.closePath();
 }
 
+// Loose specks break up flat ground.
+function scatterGravel(pen, cells) {
+  for (const [x, y, land, z] of cells) {
+    const [a, b] = project(x, y, z), base = LANDS[land] ?? LANDS.c;
+    for (let i = 0; i < 4; i++) {
+      const n = (x * 7919 + y * 104729 + i * 1299709) >>> 0, px = a + n % 15 - 7, py = b + 3 + (n >>> 4) % 7;
+      pen.fillStyle = shade(base, land === 'w' ? (i % 2 ? 1.7 : .75) : n % 3 ? .62 : 1.35);
+      pen.fillRect(px, py, land === 'w' ? 5 : 2, 1);
+    }
+  }
+}
+
 function drawTerrain(map) {
   const [ox, oy] = map.origin, cells = [];
-  map.land.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== ' ') cells.push([x + ox, y + oy, row[x], parseInt(map.level[y][x], 36)]); });
-  if (!cells.length) return;
+  map.land.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== ' ' && (!ui.fair || map.explored?.[y][x] !== '0')) cells.push([x + ox, y + oy, row[x], parseInt(map.level[y][x], 36)]); });
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const [x, y, , z] of cells) { const [a, b] = project(x, y, z); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+  map.land.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== ' ') { const [a, b] = project(x + ox, y + oy, parseInt(map.level[y][x], 36)); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); } });
   x0 -= HW; x1 += HW; y1 += 2 * HH + LIFT;
   const canvas = document.createElement('canvas');
   canvas.width = x1 - x0; canvas.height = y1 - y0;
@@ -281,6 +332,7 @@ function drawTerrain(map) {
     pen.lineWidth = .8;
     diamond(pen, a, b); pen.fill(); pen.stroke();
   }
+  scatterGravel(pen, cells);
   for (const [x, y, value] of map.tiberium) {
     const z = levels.get(x + y * 512);
     if (z === undefined) continue;
@@ -300,8 +352,10 @@ function drawTerrain(map) {
 }
 
 const field = $('#field'), radar = $('#radar canvas');
+// Coarse pixels, like old screens.
+const PIXEL = 2;
 function sizeCanvas(canvas) {
-  const ratio = devicePixelRatio || 1, w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
+  const ratio = 1 / PIXEL, w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   return ratio;
 }
@@ -344,46 +398,63 @@ function boxOf(o, grow = 1) {
 }
 
 const pings = [];
-function drawBuilding(pen, o, tint) {
-  const t = typeOf(o.type), [w, h] = t.size ?? [1, 1], [x, y] = project(o.cell[0], o.cell[1], o.position[2] / LEVEL);
-  const rise = riseOf(o);
+const STEEL = ['#b9b4a0', '#7d7868', '#524e42'];
+function drawBuilding(pen, o, tint, now) {
+  const t = typeOf(o.type), [w, h] = t.size ?? [1, 1], [x, y] = project(o.cell[0], o.cell[1], o.position[2] / LEVEL), rise = riseOf(o);
   const left = [x - h * HW, y + h * HH], right = [x + w * HW, y + w * HH], front = [x + (w - h) * HW, y + (w + h) * HH];
-  const face = (a, b, f) => { pen.fillStyle = `color-mix(in srgb, ${tint} ${f}%, #15130f)`; pen.beginPath(); pen.moveTo(...a); pen.lineTo(...b); pen.lineTo(b[0], b[1] - rise); pen.lineTo(a[0], a[1] - rise); pen.fill(); };
-  face(left, front, 38); face(front, right, 24);
-  pen.fillStyle = `color-mix(in srgb, ${tint} 62%, #2b2820)`;
-  diamond(pen, x, y - rise, w, h); pen.fill();
-  pen.strokeStyle = `color-mix(in srgb, ${tint} 85%, #fff)`; pen.lineWidth = .7; pen.stroke();
-  if (w * h > 1) { pen.save(); pen.translate(x + (w - h) * HW / 2, y + (w + h) * HH / 2 - rise); drawGlyph(pen, symbolFor(o.type, t), Math.min(w, h) * 9); pen.restore(); }
+  const face = (a, b, low, high, look) => { pen.fillStyle = look; pen.beginPath(); pen.moveTo(a[0], a[1] - rise * low); pen.lineTo(b[0], b[1] - rise * low); pen.lineTo(b[0], b[1] - rise * high); pen.lineTo(a[0], a[1] - rise * high); pen.fill(); };
+  pen.fillStyle = '#0005'; pen.beginPath(); pen.moveTo(...front); pen.lineTo(...right); pen.lineTo(right[0] + rise * .9, right[1] + rise * .3); pen.lineTo(front[0] + rise * .9, front[1] + rise * .45); pen.fill();
+  face(left, front, 0, 1, STEEL[1]); face(front, right, 0, 1, STEEL[2]);
+  face(left, front, .62, .9, tint); face(front, right, .62, .9, `color-mix(in srgb, ${tint} 62%, #000)`);
+  // Lit windows along both walls.
+  if (w * h > 1) for (const [a, b, n] of [[left, front, w], [front, right, h]]) for (let i = 0; i < n * 2; i++) {
+    const f = (i + .5) / (n * 2);
+    pen.fillStyle = (o.id + i) % 3 ? '#ffd870' : '#2c2a22'; pen.fillRect(a[0] + (b[0] - a[0]) * f - 1, a[1] + (b[1] - a[1]) * f - rise * .42, 2.4, 2.4);
+  }
+  pen.fillStyle = tint; diamond(pen, x, y - rise, w, h); pen.fill();
+  pen.strokeStyle = '#17150e'; pen.lineWidth = 1; pen.stroke();
+  const cx = x + (w - h) * HW / 2, cy = y + (w + h) * HH / 2 - rise;
+  pen.save(); pen.translate(cx, cy); pen.scale(.82, .82); pen.translate(-cx, -cy); pen.fillStyle = STEEL[0]; diamond(pen, x, y - rise, w, h); pen.fill(); pen.restore();
+  if (w * h > 1) { pen.save(); pen.translate(cx, cy); drawGlyph(pen, symbolFor(o.type, t), Math.min(w, h) * 8 + 2); pen.restore(); }
+  if ((now / 600 + o.id | 0) % 2) { pen.fillStyle = '#ff3020'; pen.fillRect(front[0] - 1, front[1] - rise - 3, 2.4, 2.4); }
 }
 
 const glyphs = {};
 function drawGlyph(pen, name, size) {
   glyphs[name] ??= new Path2D($(`#i-${name} path`).getAttribute('d'));
   pen.scale(size / 24, size / 24 * .8); pen.translate(-12, -12);
-  pen.fillStyle = '#0d0b08cc'; pen.fill(glyphs[name], 'evenodd');
+  pen.fillStyle = '#201d14'; pen.fill(glyphs[name], 'evenodd');
 }
 
-function drawMobile(pen, o, tint, now) {
-  const [x, y] = placeOf(o), size = o.kind === 'infantry' ? 2.4 : 5;
-  if (o.kind === 'aircraft') { pen.fillStyle = '#0006'; pen.beginPath(); pen.ellipse(x, y + 8, 5, 2.4, 0, 0, 7); pen.fill(); }
-  pen.fillStyle = tint; pen.strokeStyle = '#0b0a07'; pen.lineWidth = 1;
-  pen.beginPath();
-  if (o.kind === 'infantry') pen.ellipse(x, y, size, size, 0, 0, 7);
-  else {
-    const a = o.heading ?? 0, at = (turn, r) => pen.lineTo(x + Math.cos(a + turn) * r, y + Math.sin(a + turn) * r * .62);
-    if (o.kind === 'aircraft') { at(0, 8); at(2.4, 7); at(Math.PI, 3); at(-2.4, 7); } else { at(0, 7.5); at(.8, 5.5); at(2.4, 5.5); at(-2.4, 5.5); at(-.8, 5.5); }
-    pen.closePath();
+function drawMobile(pen, o, tint) {
+  const [x, y] = placeOf(o), a = o.heading ?? .6, size = o.kind === 'infantry' ? 2.4 : 5;
+  const spot = (along, side, up = 0) => [x + Math.cos(a) * along - Math.sin(a) * side, y + (Math.sin(a) * along + Math.cos(a) * side) * .6 - up];
+  const shape = (points, up, look) => { pen.fillStyle = look; pen.beginPath(); for (const [u, v] of points) pen.lineTo(...spot(u, v, up)); pen.closePath(); pen.fill(); };
+  const block = (f, b, s) => [[f, -s], [f, s], [-b, s], [-b, -s]], deep = `color-mix(in srgb, ${tint} 50%, #000)`, pale = `color-mix(in srgb, ${tint} 60%, #fff)`;
+  if (o.kind === 'infantry') {
+    pen.fillStyle = '#0007'; pen.fillRect(x - 2, y, 5, 1.6);
+    pen.fillStyle = '#1b1912'; pen.fillRect(x - 1.5, y - 3, 3, 3);
+    pen.fillStyle = tint; pen.fillRect(x - 2, y - 6, 4, 3.4);
+    pen.fillStyle = '#e3bd92'; pen.fillRect(x - 1, y - 8, 2.2, 2);
+  } else if (o.kind === 'aircraft') {
+    const wing = [[8, 0], [-2, 7], [-5, 6], [-3, 0], [-5, -6], [-2, -7]];
+    shape(wing, -9, '#0006'); shape(wing, 0, deep); shape(wing, 1.5, tint); shape([[7, 0], [-4, 1.4], [-4, -1.4]], 2.5, pale);
+  } else {
+    const name = symbolFor(o.type, typeOf(o.type));
+    shape(block(7, 7, 4.6), -2, '#0006'); shape(block(6.5, 6.5, 4.4), 0, '#14120c'); shape(block(6, 6, 3.4), 2, deep); shape(block(5, 6, 3), 3.4, tint);
+    if (name === 'harvester') { shape(block(1, 6, 3), 6, '#3a372b'); shape(block(0, 5, 2), 6.6, o.cargo_value ? '#4fe060' : '#1a1912'); }
+    else { pen.strokeStyle = '#14120c'; pen.lineWidth = 1.6; pen.beginPath(); pen.moveTo(...spot(0, 0, 6)); pen.lineTo(...spot(10, 0, 6)); pen.stroke(); shape(block(2.2, 2.8, 2), 5, deep); shape(block(2, 2.6, 1.8), 6.4, pale); }
   }
-  pen.fill(); pen.stroke();
   if (o.rank !== 'rookie') { pen.fillStyle = '#ffe27a'; pen.fillRect(x + size, y + size - 1, 2, 2); if (o.rank === 'elite') pen.fillRect(x + size + 3, y + size - 1, 2, 2); }
 }
 
 function drawHealth(pen, o, grow) {
   const max = typeOf(o.type).max_health || 1, part = Math.min(1, o.health / max), [x, y, rx, ry] = boxOf(o, grow);
   const size = Math.min(rx, 26), top = y - ry - 4;
-  pen.fillStyle = '#000c'; pen.fillRect(x - size, top, size * 2, 3);
-  pen.fillStyle = part > .5 ? '#35d07f' : part > .25 ? '#f2b12e' : '#ff5a4a';
-  pen.fillRect(x - size + .5, top + .5, (size * 2 - 1) * part, 2);
+  const pips = Math.max(4, Math.round(size / 2.2)), wide = size * 2 / pips;
+  pen.fillStyle = '#000'; pen.fillRect(x - size - 1, top - 1, size * 2 + 1.4, 5);
+  pen.fillStyle = part > .5 ? '#3fe05a' : part > .25 ? '#ffb020' : '#ff4a3a';
+  for (let i = 0; i < Math.ceil(pips * part); i++) pen.fillRect(x - size + i * wide, top, wide * .62, 3);
 }
 
 function drawField(now) {
@@ -393,7 +464,7 @@ function drawField(now) {
   if (!world.image) return;
   const z = camera.zoom * ratio;
   pen.setTransform(z, 0, 0, z, field.width / 2 - camera.x * z, field.height / 2 - camera.y * z);
-  pen.imageSmoothingEnabled = camera.zoom < 2;
+  pen.imageSmoothingEnabled = camera.zoom < 1;
   // Draw only the visible terrain.
   const [tx, ty] = toWorld(0, 0), [ux, uy] = toWorld(field.clientWidth, field.clientHeight);
   const sx = Math.max(0, Math.floor(tx - world.x0)), sy = Math.max(0, Math.floor(ty - world.y0));
@@ -413,12 +484,12 @@ function drawField(now) {
   }
   for (const o of visible) {
     const tint = color(o.house);
-    if (o.kind === 'building') drawBuilding(pen, o, tint);
-    else { const [x, y] = placeOf(o); pen.save(); pen.translate(x, y); pen.scale(grow, grow); pen.translate(-x, -y); drawMobile(pen, o, tint, now); pen.restore(); }
+    if (o.kind === 'building') drawBuilding(pen, o, tint, now);
+    else { const [x, y] = placeOf(o); pen.save(); pen.translate(x, y); pen.scale(grow, grow); pen.translate(-x, -y); drawMobile(pen, o, tint); pen.restore(); }
   }
   for (const o of visible) {
     const target = o.target && game.byId.get(o.target);
-    if (!target || !active(game.players.find(p => p.id === o.house) ?? { side: 'Neutral' })) continue;
+    if (!target || secret(o.house) || !active(game.players.find(p => p.id === o.house) ?? { side: 'Neutral' })) continue;
     pen.strokeStyle = color(o.house); pen.globalAlpha = o.mission === 'attack' || isPicked(o) ? .9 : .35; pen.lineWidth = 1.2 / Math.min(1, camera.zoom);
     pen.setLineDash([5, 4]); pen.lineDashOffset = -now / 40;
     pen.beginPath(); pen.moveTo(...middleOf(o)); pen.lineTo(...middleOf(target)); pen.stroke();
@@ -496,7 +567,7 @@ function drawSidebar() {
   const p = focus();
   if (!p) return;
   if (p.side === 'GDI' || p.side === 'Nod') document.documentElement.dataset.side = p.side;
-  setHtml('#commanders', shown().map(q => `<button data-player="${q.id}" aria-pressed="${q.id === ui.player}" class="${q.defeated ? 'out' : ''}" title="${escape(q.name)}, ${escape(q.side)}${q.defeated ? ', defeated' : ''}"><span class="key" style="background:${color(q.id)}"></span><span>${escape(q.name)}</span></button>`).join(''));
+  setHtml('#commanders', shown().map(q => `<button data-player="${q.id}" aria-pressed="${q.id === ui.player}" class="${q.defeated ? 'out' : ''}" ${secret(q.id) ? 'disabled' : ''} title="${secret(q.id) ? 'Hidden by fair play' : escape(`${q.name}, ${q.side}${q.defeated ? ', defeated' : ''}`)}"><span class="key" style="background:${color(q.id)}"></span><span>${escape(q.name)}</span>${secret(q.id) ? icon('lock') : ''}</button>`).join(''));
   $('#credits').textContent = count(p.credits);
   $('#income').textContent = `+${count(game.scores[p.id]?.income_per_minute ?? 0)} / min`;
 
@@ -513,7 +584,7 @@ function drawSidebar() {
   const list = [...new Set([...Object.keys(making), ...Object.keys(owned).sort((a, b) => typeOf(b).cost - typeOf(a).cost)])];
   setHtml('#cameos', list.map(id => {
     const t = typeOf(id), m = making[id], done = m && Math.round(m.progress * 100);
-    const work = m ? `<s style="--p:${done}">${m.paused ? 'HOLD' : done >= 100 ? 'READY' : done + '%'}</s>` : '';
+    const work = m ? `<s style="--p:${done}"><b>${m.paused ? 'HOLD' : done >= 100 ? 'READY' : done + '%'}</b></s>` : '';
     return `<button class="cameo" data-type="${escape(id)}" aria-pressed="${ui.pickedType === id}" title="${escape(t.name)}, ${count(t.cost)} credits${m?.queued ? `, ${m.queued} queued` : ''}">${icon(symbolFor(id, t))}${work}${owned[id] ? `<u>${owned[id]}</u>` : ''}<em>${escape(t.name)}</em></button>`;
   }).join('') || '<span class="soft" style="grid-column:1/-1;padding:6px">None on the field.</span>');
   setHtml('#supers', p.superweapons.map(s => `<div><span>${escape(s.name)}</span><span class="${s.ready ? 'ready' : ''}">${s.ready ? 'READY' : s.paused ? 'HOLD' : clock(s.frames_left)}</span></div>`).join(''));
@@ -530,11 +601,12 @@ function drawCard() {
   if (!o) return;
   const t = typeOf(o.type), part = Math.min(1, o.health / (t.max_health || 1)), target = o.target && game.byId.get(o.target);
   const cargo = o.cargo_value === undefined ? [] : [['Cargo', count(o.cargo_value)]];
-  const rows = [['Owner', nameOf(o.house)], ['Order', o.mission.replaceAll('_', ' ')], ['Health', `${o.health} / ${t.max_health}`], ['Rank', o.rank], ...(o.ammo >= 0 ? [['Ammo', o.ammo]] : []), ...cargo,
-    ...(target ? [['Target', typeOf(target.type).name]] : []), ...(o.repairing ? [['Repair', 'in progress']] : []), ['Cost', count(t.cost)], ['Role', t.category], ['Sight', `${t.sight} cells`],
-    ...(t.power || t.power_drain ? [['Power', t.power ? `+${t.power}` : `−${t.power_drain}`]] : []), ['Cell', o.cell.join(', ')], ['Id', o.id]];
-  setHtml('#card', `<button data-close title="Close (Esc)">×</button><strong><span class="key" style="background:${color(o.house)}"></span>${escape(t.name)}</strong>
-    <div class="bar"><i style="width:${part * 100}%;background:var(--${part > .5 ? 'good' : part > .25 ? 'warn' : 'bad'})"></i></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${escape(b)}</dd>`).join('')}</dl>`);
+  const known = secret(o.house) ? [] : [['Order', o.mission.replaceAll('_', ' ')], ...(o.ammo >= 0 ? [['Ammo', o.ammo]] : []), ...cargo,
+    ...(target ? [['Target', typeOf(target.type).name]] : []), ...(o.repairing ? [['Repair', 'in progress']] : [])];
+  const rows = [['Owner', nameOf(o.house)], ['Health', `${o.health} / ${t.max_health}`], ['Rank', o.rank], ...known, ['Cost', count(t.cost)], ['Role', t.category], ['Sight', `${t.sight} cells`],
+    ...(t.power || t.power_drain ? [['Power', t.power ? `+${t.power}` : `-${t.power_drain}`]] : []), ['Cell', o.cell.join(', ')], ['Id', o.id]];
+  setHtml('#card', `<button data-close title="Close (Esc)">X</button><div class="screen"><strong><span class="key" style="background:${color(o.house)}"></span>${escape(t.name)}</strong>
+    <div class="bar"><i style="width:${part * 100}%;background:var(--${part > .5 ? 'good' : part > .25 ? 'warn' : 'bad'})"></i></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${escape(b)}</dd>`).join('')}</dl></div>`);
 }
 
 // ---- Intel ----
@@ -544,7 +616,7 @@ function niceStep(max) {
 }
 
 function drawChart(box) {
-  const W = 520, H = 200, L = 46, R = 12, T = 8, B = 22, field = box.dataset.field, ids = shown().map(p => p.id), past = game.history;
+  const W = 520, H = 200, L = 46, R = 12, T = 8, B = 22, field = box.dataset.field, ids = open().map(p => p.id), past = game.history;
   if (past.length < 2) { box.innerHTML = '<p class="soft">Collecting data.</p>'; return; }
   const values = past.map(h => Object.fromEntries(h.players.map(p => [p.id, p[field]])));
   const max = Math.max(1, ...values.flatMap(v => ids.map(id => v[id] ?? 0))), step = niceStep(max), top = Math.ceil(max / step) * step;
@@ -574,7 +646,7 @@ function drawChart(box) {
 }
 
 function drawIntel() {
-  const list = shown();
+  const list = open();
   setHtml('#view-intel .legend', list.map(p => `<span><span class="key" style="background:${color(p.id)}"></span>${escape(p.name)} (${escape(p.side)})</span>`).join(''));
   $$('.plot').forEach(drawChart);
   const groups = ['army', 'economy', 'technology', 'defense'], s = p => game.scores[p.id];
@@ -601,13 +673,13 @@ function drawForces() {
   setHtml('#owner', `<option value="">All players</option>` + game.players.map(p => `<option value="${p.id}">${escape(p.name)}</option>`).join(''));
   if (ui.owner !== undefined) $('#owner').value = ui.owner;
   const owner = $('#owner').value, kind = $('#kind').value, find = $('#find').value.toLowerCase();
-  const rows = game.objects.filter(o => (owner === '' ? color(o.house) !== '#8d8a7c' : o.house === +owner) && (!kind || o.kind === kind) && (!find || `${typeOf(o.type).name} ${o.type} ${o.mission}`.toLowerCase().includes(find)));
+  const rows = game.objects.filter(o => (owner === '' ? color(o.house) !== '#8d8a7c' : o.house === +owner) && (!kind || o.kind === kind) && (!find || `${typeOf(o.type).name} ${o.type} ${secret(o.house) ? '' : o.mission}`.toLowerCase().includes(find)));
   $('#found').textContent = `${rows.length} objects${rows.length > 400 ? ', first 400 shown' : ''}`;
   drawTable('objects', [
     { key: 'name', title: 'Name', text: 1, value: o => typeOf(o.type).name },
     { key: 'owner', title: 'Owner', text: 1, value: o => nameOf(o.house), show: o => `<span class="key" style="background:${color(o.house)}"></span>${escape(nameOf(o.house))}` },
-    { key: 'mission', title: 'Order', text: 1, value: o => o.mission.replaceAll('_', ' ') },
-    { key: 'target', title: 'Target', text: 1, value: o => game.byId.has(o.target) ? typeOf(game.byId.get(o.target).type).name : '' },
+    { key: 'mission', title: 'Order', text: 1, value: o => secret(o.house) ? '' : o.mission.replaceAll('_', ' ') },
+    { key: 'target', title: 'Target', text: 1, value: o => !secret(o.house) && game.byId.has(o.target) ? typeOf(game.byId.get(o.target).type).name : '' },
     { key: 'health', title: 'Health', value: o => Math.round(o.health / (typeOf(o.type).max_health || 1) * 100), show: o => `${o.health} / ${typeOf(o.type).max_health}` },
     { key: 'rank', title: 'Rank', text: 1, value: o => o.rank },
     { key: 'cost', title: 'Cost', value: o => typeOf(o.type).cost },
@@ -616,7 +688,7 @@ function drawForces() {
 }
 
 function drawDatabase() {
-  const kind = $('#typekind').value, find = $('#typefind').value.toLowerCase(), list = shown(), owned = {};
+  const kind = $('#typekind').value, find = $('#typefind').value.toLowerCase(), list = open(), owned = {};
   for (const o of game.objects) { const c = owned[o.type] ??= {}; c[o.house] = (c[o.house] ?? 0) + 1; }
   const rows = Object.entries(game.types).map(([key, t]) => ({ key, ...t })).filter(t => (!kind || t.kind === kind) && (!find || `${t.name} ${t.key}`.toLowerCase().includes(find)) && (!$('#owned').checked || owned[t.key]));
   const number = (key, title) => ({ key, title, value: t => t[key] ?? 0 });
@@ -631,7 +703,7 @@ function drawDatabase() {
 // ---- Events and voice ----
 function say(text, bad = false) {
   $('#line').textContent = text;
-  $('#line').className = bad ? 'lossy' : '';
+  $('#line').classList.toggle('lossy', bad);
   if (!ui.voice || !window.speechSynthesis || speechSynthesis.pending) return;
   const speech = new SpeechSynthesisUtterance(text), voices = speechSynthesis.getVoices();
   speech.voice = voices.find(v => v.lang.startsWith('en') && /female|zira|samantha|aria|jenny/i.test(v.name)) ?? voices.find(v => v.lang.startsWith('en')) ?? null;
@@ -654,6 +726,7 @@ function addEvents(events, fresh) {
   const words = { created: 'got', removed: 'no longer has', destroyed: 'lost', sold: 'sold', owner_changed: 'took over', defeated: 'is defeated' };
   for (const e of events) {
     game.lastEvent = e.seq;
+    if (secret(e.house) && !e.seen && e.event !== 'defeated' && !(e.by !== undefined && friendly(e.by))) continue;
     const item = document.createElement('li');
     item.innerHTML = `<button${e.cell ? ` data-cell="${e.cell}"` : ''}><time>${clock(e.frame)}</time><span class="key" style="background:${color(e.house)}"></span>${escape(nameOf(e.house))} <span class="${['destroyed', 'defeated'].includes(e.event) ? 'lossy' : 'soft'}">${words[e.event] ?? escape(e.event)}</span> ${escape(e.name ?? '')}${'by' in e ? ` <span class="soft">to</span> ${escape(nameOf(e.by))}` : ''}</button>`;
     $('#events').prepend(item);
@@ -695,12 +768,28 @@ async function startMatch(match) {
 }
 
 function pickPlayer(id) {
+  if (secret(id)) id = viewer().id;
   ui.player = id; ui.pickedType = null;
   const p = focus();
   if (p) { wasLow = p.power_drain > p.power; wasReady = new Set(p.superweapons.filter(s => s.ready).map(s => s.name)); }
   drawSidebar();
 }
 
+// Reload so hidden data leaves the page.
+async function setFair(on) {
+  ui.fair = on; localStorage.fair = on ? '1' : '0';
+  $('#fair').setAttribute('aria-pressed', on);
+  if (game.match === null) return;
+  if (on) { game.objects = game.objects.filter(o => !secret(o.house) || o.seen); game.byId = new Map(game.objects.map(o => [o.id, o])); pings.length = 0; }
+  if (world.data) drawTerrain(world.data);
+  pickPlayer(ui.player);
+  drawView(); drawCard();
+  say(on ? 'Fair play on. Enemy data hidden.' : 'Fair play off. All data shown.');
+  const match = game.match, events = await load('/events');
+  if (match !== game.match) return;
+  $('#events').textContent = '';
+  addEvents(events, true);
+}
 function setLink(state, text) { $('#link').dataset.state = state; $('#link span').textContent = text; }
 function setStandby(reason) { $('#standby').hidden = !reason; if (reason) $('#reason').textContent = reason; }
 
@@ -714,18 +803,20 @@ function accept(s) {
   // Computer players share one name.
   game.players = s.players.map(p => ({ ...p, name: p.human ? p.name : `${p.name} ${p.id + 1}` }));
   const old = game.byId;
-  game.byId = new Map(s.objects.map(o => [o.id, o]));
-  for (const o of s.objects) {
+  const objects = s.objects.filter(o => !secret(o.house) || o.seen);
+  game.byId = new Map(objects.map(o => [o.id, o]));
+  for (const o of objects) {
     const before = old.get(o.id);
     if (!before || s.match !== game.match) continue;
     const dx = o.position[0] - before.position[0], dy = o.position[1] - before.position[1];
     o.from = Math.hypot(dx, dy) < 2000 ? before.position : undefined;
     o.heading = dx || dy ? Math.atan2((dx + dy) / 2, dx - dy) : before.heading;
   }
-  game.objects = s.objects;
+  game.objects = objects;
   game.stamp = performance.now();
-  $('#place').textContent = `${s.title || s.map}, ${s.game_type}, ${clock(s.frame)}`;
-  $('#stats').textContent = `${s.objects.length} objects, read in ${s.build_us} µs, ${(s.recorded_bytes / 1e6).toFixed(1)} MB recorded`;
+  $('#fair').disabled = !viewer();
+  $('#place span').textContent = `${s.title || s.map}, ${s.game_type}, ${clock(s.frame)}`;
+  $('#stats').textContent = `${objects.length} objects, read in ${s.build_us} µs, ${(s.recorded_bytes / 1e6).toFixed(1)} MB recorded`;
   setStandby('');
   if (s.match !== game.match) { if (!game.loading) startMatch(s.match).catch(console.error); return; }
   drawSidebar(); drawCard(); watchBase();
@@ -819,7 +910,8 @@ document.addEventListener('click', e => {
   else if (b.id === 'fit') showAll();
   else if (b.id === 'home') showBase();
   else if (b.id === 'follow' || b.id === 'sight') toggle(b.id);
-  else if (b.id === 'voice') { toggle('voice'); if (ui.voice) say('EVA online.'); else window.speechSynthesis?.cancel(); }
+  else if (b.id === 'fair') setFair(!ui.fair).catch(console.error);
+  else if (b.id === 'voice') { toggle('voice'); if (ui.voice) say('Voice online.'); else window.speechSynthesis?.cancel(); }
 });
 document.addEventListener('keydown', e => {
   if (e.target.matches?.('input, select') || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -829,6 +921,7 @@ document.addEventListener('keydown', e => {
   else if (key === 'h') showBase();
   else if (key === 'a') toggle('follow');
   else if (key === 's') toggle('sight');
+  else if (key === 'p') setFair(!ui.fair).catch(console.error);
   else if (key === 'escape') { ui.picked = ui.pickedType = null; drawCard(); drawSidebar(); }
   else if (key.startsWith('arrow') && ui.view === 'tactical') { e.preventDefault(); moveCamera(camera.x + ({ arrowleft: -step, arrowright: step }[key] ?? 0), camera.y + ({ arrowup: -step, arrowdown: step }[key] ?? 0)); }
 });
@@ -839,6 +932,7 @@ const stream = new EventSource('/stream?include=players,objects,score');
 stream.onmessage = m => accept(JSON.parse(m.data));
 // Match numbers restart with the game.
 stream.onerror = () => { game.match = null; setLink('lost', 'No signal'); setStandby('The game is not running.'); };
+$('#fair').setAttribute('aria-pressed', ui.fair);
 pickView(location.hash.slice(1));
 setInterval(() => refresh().catch(console.error), 1000);
 requestAnimationFrame(animate);

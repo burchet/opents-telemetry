@@ -56,6 +56,35 @@ int cell_tiberium(Ptr cell) {
     return 0;
 }
 
+void building_size(Ptr type, int &width, int &height) {
+    int size = at<int>(type, BuildingTypeClass_::Size);
+    int footprint = size >= 0 && size < int(std::size(FOOTPRINTS)) ? FOOTPRINTS[size] : 11;
+    width = footprint / 10;
+    height = footprint % 10;
+}
+
+bool cell_explored(int x, int y, int house) {
+    Ptr map = image() + rva::Map;
+    int slot = y * MAP_WIDTH + x;
+    if (x < 0 || y < 0 || x >= MAP_WIDTH || slot >= at<int>(map, MapClass_::Array + sizeof(Ptr))) return false;
+    Ptr cell = at<Ptr *>(map, MapClass_::Array)[slot];
+    return cell && (at<uint64_t>(cell, CellClass_::IsMapped) & at<uint64_t>(cell, CellClass_::IsFogMapped)) >> house & 1;
+}
+
+// Follows the shroud, cloaks and tunnels.
+bool player_sees(Ptr object, Ptr type, Ptr house, const Kind &kind, Ptr player) {
+    if (!player || at<bool>(player, HouseClass_::IsObserver)) return true;
+    int viewer = at<int>(player, HouseClass_::HeapID);
+    if (house == player || at<uint64_t>(house, HouseClass_::Allies) >> viewer & 1) return true;
+    if (at<int>(object, TechnoClass_::Cloak) == CLOAKED || at<int>(object, TechnoClass_::Layer) == LAYER_UNDERGROUND) return false;
+    int *pos = &at<int>(object, TechnoClass_::Position), width = 1, height = 1;
+    if (kind.list == rva::Buildings) building_size(type, width, height);
+    for (int y = 0; y < std::max(1, height); y++)
+        for (int x = 0; x < std::max(1, width); x++)
+            if (cell_explored(pos[0] / LEPTONS_PER_CELL + x, pos[1] / LEPTONS_PER_CELL + y, viewer)) return true;
+    return false;
+}
+
 std::string types_text() {
     Json j;
     j.open('{');
@@ -74,9 +103,9 @@ std::string types_text() {
             if (kind.list == rva::Buildings) {
                 number("power", BuildingTypeClass_::Power);
                 number("power_drain", BuildingTypeClass_::Drain);
-                int size = at<int>(type, BuildingTypeClass_::Size);
-                int footprint = size >= 0 && size < int(std::size(FOOTPRINTS)) ? FOOTPRINTS[size] : 11;
-                j.key("size").open('[').num(footprint / 10).num(footprint % 10).close(']');
+                int width, height;
+                building_size(type, width, height);
+                j.key("size").open('[').num(width).num(height).close(']');
             }
             j.close('}');
         }
@@ -85,7 +114,7 @@ std::string types_text() {
 }
 
 // Unexplored cells stay blank in network games.
-std::string map_text(Ptr scenario, int explorer) {
+std::string map_text(Ptr scenario, int explorer, int viewer) {
     Ptr map = image() + rva::Map;
     int *play = &at<int>(map, MapClass_::PlayRect), *local = &at<int>(map, MapClass_::LocalRect);
     Ptr *cells = at<Ptr *>(map, MapClass_::Array);
@@ -95,13 +124,14 @@ std::string map_text(Ptr scenario, int explorer) {
     int x0 = std::max(0, (low + left) / 2), x1 = std::min(MAP_WIDTH - 1, (high + right) / 2 + 8);
     int y0 = std::max(0, (low - right) / 2), y1 = std::min(MAP_WIDTH - 1, (high - left) / 2 + 8);
 
-    Json lands, heights, tiberium;
+    Json lands, heights, explored, tiberium;
     long long total = 0;
     lands.open('[');
     heights.open('[');
+    explored.open('[');
     tiberium.open('[');
     for (int y = y0; y <= y1; y++) {
-        std::string land_row, height_row;
+        std::string land_row, height_row, explored_row;
         for (int x = x0; x <= x1; x++) {
             int slot = y * MAP_WIDTH + x;
             Ptr cell = slot < length ? cells[slot] : nullptr;
@@ -111,12 +141,14 @@ std::string map_text(Ptr scenario, int explorer) {
             int land = inside ? at<int>(cell, CellClass_::Land) : -1;
             land_row += land >= 0 && land < 12 ? LAND_LETTERS[land] : ' ';
             height_row += inside ? char(height < 10 ? '0' + height : 'a' + std::min(height - 10, 25)) : ' ';
+            explored_row += inside && (viewer < 0 || cell_explored(x, y, viewer)) ? '1' : '0';
             int value = inside ? cell_tiberium(cell) : 0;
             if (value) tiberium.open('[').num(x).num(y).num(value).close(']');
             total += value;
         }
         lands.str(land_row.c_str());
         heights.str(height_row.c_str());
+        explored.str(explored_row.c_str());
     }
 
     Json j;
@@ -125,6 +157,7 @@ std::string map_text(Ptr scenario, int explorer) {
     j.key("legend").open('{');
     for (int i = 0; i < 12; i++) j.name(std::string(1, LAND_LETTERS[i]).c_str()).str(LANDS[i]);
     j.close('}').key("land").raw(lands.close(']').text).key("level").raw(heights.close(']').text);
+    j.key("explored").raw(explored.close(']').text);
     j.key("start_locations").open('[');
     short *points = &at<short>(scenario, ScenarioClass_::Waypoint);
     for (int i = 0; i < 8; i++)

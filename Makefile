@@ -17,7 +17,7 @@ build: build/version.dll
 build/offsets.h: gen_offsets.py | build/.dir
 	$(BOX) python3 gen_offsets.py "$(GAME)/Game.exe" "$(GAME)/Game.pdb" $@
 
-build/dashboard.cpp: src/dashboard.html embed.py | build/.dir
+build/dashboard.cpp: src/dashboard.html src/pixel.woff embed.py | build/.dir
 	python3 embed.py $< $@
 
 build/version.dll: $(SOURCES) src/version.def src/telemetry.h src/json.h src/analysis.h src/recorder.h build/offsets.h

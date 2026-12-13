@@ -34,10 +34,19 @@ Open `http://localhost:8765/` while the game runs, or use `make serve`.
   A click on an icon steps through those objects on the map.
 - **Voice** reads messages aloud with a voice of your system. It is off at first.
 
-Keys: `1` to `8` pick a player, `F` whole map, `H` base, `A` follow fights, `S` sight ranges,
-arrows move, `Esc` clears the selection. `?player=2#intel` opens a player and view directly.
+- **Fair play** hides what your side cannot know: enemy credits, production, score and charts, plus
+  every enemy object under the shroud, cloaked or underground. Enemy orders and targets stay
+  hidden too. The browser remembers the switch. `?fair` in the address turns it on.
 
-The page only shows the game, it cannot give orders. It uses no game artwork.
+Keys: `1` to `8` pick a player, `F` whole map, `H` base, `A` follow fights, `S` sight ranges,
+`P` fair play, arrows move, `Esc` clears the selection. `?player=2#intel` opens a player and view
+directly.
+
+The page only shows the game, it cannot give orders. Fair play filters the page, not the API: other
+programs still read everything in a local game.
+
+The page uses no game artwork, sounds, fonts or logos. Icons, map graphics and the pixel font are
+drawn for this project. `font.py` builds the font and needs `python-fonttools`.
 
 ## API
 
@@ -68,6 +77,8 @@ Events are `created`, `destroyed`, `sold`, `owner_changed`, `defeated` and `remo
 carries `by`, the killer's player id, when there is one. `removed` covers the rest, such as a
 deployed MCV.
 
+- `seen` on objects and events tells whether the local player can see them. It follows the shroud,
+  cloaks and tunnels, but leaves out your own sensor arrays.
 - Objects carry only their `type`. Look up name, cost and health in `/types`.
 - Score values are credits, split into `army`, `economy`, `technology` and `defense`.
   They use the list price of each type. Kills of allies do not count.
@@ -75,7 +86,8 @@ deployed MCV.
 - `idle_production_seconds` counts time with a production building but nothing in progress.
   A held item and a finished building that waits for placement count as idle.
 - Score totals start at zero when a match or save is loaded.
-- `/map` rows start at `origin`. `land` uses the letters in `legend`, `level` is base 36, and a
+- `/map` rows start at `origin`. `land` uses the letters in `legend`, `level` is base 36,
+  `explored` is 1 where the local player lifted the shroud, and a
   space is outside the map. In network games unexplored cells are blank.
 - `game_seconds` is `frame` divided by 15.
 - `position` is in leptons. One `cell` is 256 leptons.

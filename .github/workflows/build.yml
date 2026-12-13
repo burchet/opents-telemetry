@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: "0 5 * * 1"
+    - cron: "0 3 * * *"
 
 permissions:
   contents: read
@@ -27,5 +27,28 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: opents-telemetry
-          path: build/telemetry-*.zip
+          path: |
+            build/telemetry-*.zip
+            build/version.dll
           if-no-files-found: error
+
+  # Replaces the rolling nightly pre-release.
+  nightly:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: opents-telemetry
+      - name: Publish the nightly release
+        run: |
+          gh release delete nightly --cleanup-tag --yes || true
+          gh release create nightly telemetry-*.zip version.dll --prerelease --target "$GITHUB_SHA" \
+            --title "Nightly $(date -u +%F)" --notes "Built from $GITHUB_SHA against the newest OpenTS release."

@@ -36,7 +36,23 @@ FIELDS = {
     "MapClass": ["PlayRect", "LocalRect", "Array"],
     "CellClass": ["Overlay", "OverlayData", "Land", "Height", "IsMapped", "IsFogMapped"],
     "ScenarioClass": ["ScenarioName", "Description", "Waypoint"],
-    "SessionClass": ["Type"],
+    "SessionClass": ["Type", "Handle"],
+    "WWKeyboardClass": ["Buffer", "Tail"],
+    "Tactical": ["TacticalCoord"],
+    "EventClass": ["Type", "ID", "Data"],
+    "xTargetClass": ["RTTI", "ID"],
+    "std::_Deque_val<std::_Deque_simple_types<EventClass> >": ["_Map", "_Mapsize", "_Myoff", "_Mysize"],
+}
+# Offsets of each order's payload.
+EVENT_DATA = {
+    "MegaMission": ["Whom", "Mission", "Target", "Destination"],
+    "NavCom": ["Whom", "Where"],
+    "Target": ["Whom"],
+    "Specific": ["Type", "ID"],
+    "Place": ["Type", "Where"],
+    "Special": ["ID", "Where"],
+    "SellCell": ["Where"],
+    "General": ["Value"],
 }
 # Every plain field of these goes into recordings.
 RECORDED = ["HouseClass", "BuildingClass", "InfantryClass", "UnitClass", "AircraftClass", "FactoryClass", "SuperClass",
@@ -52,8 +68,10 @@ MAX_ARRAY = 32
 
 GLOBALS = ["Houses", "Units", "Infantry", "Buildings", "Aircraft", "Factories", "Tiberiums",
            "BuildingTypes", "InfantryTypes", "UnitTypes", "AircraftTypes", "Map",
-           "PlayerPtr", "Scen", "Session", "Frame", "GameActive"]
-ENUMS = ["RTTI_BUILDINGTYPE", "RTTI_INFANTRYTYPE", "RTTI_UNITTYPE", "RTTI_AIRCRAFTTYPE", "CLOAKED", "LAYER_UNDERGROUND"]
+           "PlayerPtr", "Scen", "Session", "Frame", "GameActive",
+           "OutList", "PlayerWins", "PlayerLoses", "PlayerRestarts", "PlayerAborts", "TacticalMap", "TacticalRect", "Keyboard"]
+ENUMS = ["RTTI_BUILDINGTYPE", "RTTI_INFANTRYTYPE", "RTTI_UNITTYPE", "RTTI_AIRCRAFTTYPE", "CLOAKED", "LAYER_UNDERGROUND",
+         "RTTI_BUILDING", "RTTI_INFANTRY", "RTTI_UNIT", "RTTI_AIRCRAFT", "RTTI_CELL", "RTTI_ABSTRACT"]
 KILL = "?Record_The_Kill@%s@@UEAAXPEAV%s@@Z"
 KILL_SLOTS = {
     "Building": ("??_7BuildingClass@@6B@", KILL % ("TechnoClass", "1")),
@@ -61,7 +79,8 @@ KILL_SLOTS = {
     "Aircraft": ("??_7AircraftClass@@6BFootClass@@@", KILL % ("TechnoClass", "1")),
     "Unit": ("??_7UnitClass@@6B@", KILL % ("UnitClass", "TechnoClass@")),
 }
-FUNCTIONS = {"Main_Loop": "?Main_Loop@@YA_NXZ", "Sync_Delay": "?Sync_Delay@@YAXXZ"}
+FUNCTIONS = {"Main_Loop": "?Main_Loop@@YA_NXZ", "Sync_Delay": "?Sync_Delay@@YAXXZ",
+             "Queue_AI": "?Queue_AI@@YAXXZ"}
 
 
 def dump(pdb, *flags):
@@ -104,6 +123,19 @@ class Types:
             if found is not None:
                 return offset + found
         return None
+
+    def size(self, owner):
+        return int(re.search(r"sizeof (\d+)", " ".join(self.records[self.names[owner]][2]))[1])
+
+    def enum_names(self, owner):
+        """Return an enum's names in value order."""
+        body = next(" ".join(r[2]) for r in self.records.values()
+                    if r[:2] == ["LF_ENUM", owner] and "forward ref" not in " ".join(r[2]))
+        lines = self.records[re.search(r"field list: (0x\w+)", body)[1]][2]
+        found = {int(m[2]): m[1] for m in (re.search(r"LF_ENUMERATE \[(\w+) = (\d+)\]", x) for x in lines) if m}
+        if sorted(found) != list(range(len(found))):
+            sys.exit(f"Enum {owner} has gaps.")
+        return [found[i] for i in range(len(found))]
 
     def resolve(self, key):
         """Follow a forward reference."""
@@ -217,11 +249,12 @@ def main(exe, pdb, out):
         r"S_PUB32 \[size = \d+\] `(\?\?_7.*?)`\s+flags = none, addr = (\d+):(\d+)", symbols)}
     where = {k: publics[v] for k, v in FUNCTIONS.items()}
     following = min(a for a in publics.values() if a > where["Main_Loop"])
-    sites = list(image.call_sites(where["Main_Loop"], following - where["Main_Loop"], where["Sync_Delay"]))
-    if len(sites) != 1:
-        sys.exit(f"Expected one hook site, found {len(sites)}.")
-    lines += [f"constexpr size_t Sync_Delay = {where['Sync_Delay']:#x};",
-              f"constexpr size_t HookSite = {sites[0]:#x};"]
+    for name, label in (("Sync_Delay", "HookSite"), ("Queue_AI", "QueueSite")):
+        sites = list(image.call_sites(where["Main_Loop"], following - where["Main_Loop"], where[name]))
+        if len(sites) != 1:
+            sys.exit(f"Expected one {name} call, found {len(sites)}.")
+        lines += [f"constexpr size_t {name} = {where[name]:#x};",
+                  f"constexpr size_t {label} = {sites[0]:#x};"]
     for name, (table, function) in KILL_SLOTS.items():
         lines.append(f"constexpr size_t {name}KillSlot = {image.vtable_slot(tables[table], publics[function]):#x};")
     lines += [f"constexpr size_t TechnoKill = {publics[KILL_SLOTS['Building'][1]]:#x};",
@@ -239,7 +272,7 @@ def main(exe, pdb, out):
     lines.append("")
 
     for owner, names in FIELDS.items():
-        lines.append(f"namespace {re.split('[<]', owner)[0]}_ {{")
+        lines.append(f"namespace {re.split('[<]', owner)[0].replace('std::', '')}_ {{")
         for name in names:
             # StageClass is a FactoryClass base.
             offset = types.field(owner, name)
@@ -247,6 +280,24 @@ def main(exe, pdb, out):
                 sys.exit(f"Field {owner}::{name} is missing.")
             lines.append(f"constexpr size_t {name} = {offset};")
         lines.append("}")
+    for name, names in EVENT_DATA.items():
+        owner = f"EventClass::<unnamed-type-Data>::<unnamed-type-{name}>"
+        lines.append(f"namespace {name}_ {{")
+        for field in names:
+            offset = types.field(owner, field)
+            if offset is None:
+                sys.exit(f"Field {name}::{field} is missing.")
+            lines.append(f"constexpr size_t {field} = {offset};")
+        lines.append("}")
+    # MSVC deques hold one large element per block.
+    deque = "std::deque<EventClass,std::allocator<EventClass> >"
+    value = "std::_Deque_val<std::_Deque_simple_types<EventClass> >"
+    if types.size("EventClass") <= 8 or types.size(deque) != types.size(value):
+        sys.exit("The order queue changed its layout.")
+    if types.size("xCell") != 4:
+        sys.exit("Cells changed their layout.")
+    lines.append("constexpr const char *EVENT_NAMES[] = {%s};" % ", ".join(
+        f'"{n}"' for n in types.enum_names("EventClass::EventType")))
     lines += ["enum class Plain : unsigned char { Bool, I8, U8, I16, U16, I32, U32, I64, U64, F32, F64, Ref };",
               "struct PlainField { const char *name; unsigned offset; Plain type; };"]
     for owner in RECORDED:

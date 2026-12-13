@@ -2,60 +2,7 @@
 
 // Writes raw engine values to disk, one file per match.
 
-std::atomic<long long> recorded_bytes{0};
-
-// Writes lines away from the game thread.
-class FileWriter {
-public:
-    void open_file(const std::wstring &path) {
-        std::lock_guard guard(lock);
-        next_path = path;
-        lines.clear();
-        recorded_bytes = 0;
-        if (!running) std::thread(&FileWriter::run, this).detach();
-        running = true;
-        ready.notify_one();
-    }
-    void add_line(std::string line) {
-        std::lock_guard guard(lock);
-        lines.push_back(std::move(line));
-        ready.notify_one();
-    }
-
-private:
-    void run() {
-        FILE *file = nullptr;
-        for (;;) {
-            std::unique_lock guard(lock);
-            ready.wait(guard, [this] { return !lines.empty() || !next_path.empty(); });
-            std::wstring path = std::exchange(next_path, {});
-            std::deque<std::string> batch = std::exchange(lines, {});
-            guard.unlock();
-            if (!path.empty()) {
-                if (file) fclose(file);
-                file = _wfopen(path.c_str(), L"wb");
-            }
-            if (!file) continue;
-            for (const std::string &line : batch) {
-                recorded_bytes += line.size() + 1;
-                fwrite(line.data(), 1, line.size(), file);
-                fputc('\n', file);
-            }
-            fflush(file);
-        }
-    }
-    std::mutex lock;
-    std::condition_variable ready;
-    std::deque<std::string> lines;
-    std::wstring next_path;
-    bool running = false;
-};
-
-// Never destroyed, its thread runs on.
-FileWriter &file_writer() {
-    static FileWriter *writer = new FileWriter;
-    return *writer;
-}
+#include "writer.h"
 
 struct Table {
     const char *name;
@@ -81,6 +28,9 @@ struct Written {
 
 struct Recorder {
     bool active = false;
+    bool local_game = false;
+    int frame = 0;
+    std::string camera;
     unsigned pass = 0;
     int last_cells = -1;
     std::map<std::string, std::unordered_map<int, Written>> tables;
@@ -221,7 +171,7 @@ std::wstring recording_path(const char *map) {
     swprintf(name, std::size(name), L"\\%04d%02d%02d-%02d%02d%02d_", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     std::wstring text = folder + name;
     for (const char *c = map; *c && c < map + 40; c++) text += isalnum((unsigned char)*c) ? wchar_t(*c) : L'_';
-    return text + L".jsonl";
+    return text + L".jsonl.gz";
 }
 
 void start_recording(const std::string &head, const std::string &map, const char *map_name, bool restricted, int local) {
@@ -230,6 +180,7 @@ void start_recording(const std::string &head, const std::string &map, const char
     GetEnvironmentVariableA("OPENTS_TELEMETRY_RECORD", setting, sizeof setting);
     if (setting[0] == '0') return;
     recorder.active = true;
+    recorder.local_game = !restricted;
     file_writer().open_file(recording_path(map_name));
 
     char guid[33];
@@ -264,10 +215,137 @@ void record_kill(Ptr victim, Ptr source, const Kind &kind, int frame) {
     file_writer().add_line(std::move(j.text));
 }
 
+Json start_line(const char *kind, int frame) {
+    Json j;
+    j.open('{').key("t").str(kind).key("frame").num(frame).key("ms").num(epoch_ms());
+    return j;
+}
+
+void write_cell(Json &j, const char *name, int x, int y) {
+    j.key(name).open('[').num(x).num(y).close(']');
+}
+
+// Object ids or cells, else nothing.
+void write_target(Json &j, const std::string &name, Ptr target) {
+    int kind = at<int>(target, xTargetClass_::RTTI), id = at<int>(target, xTargetClass_::ID);
+    if (kind == RTTI_ABSTRACT) j.key(name.c_str()).num(id);
+    if (kind == RTTI_CELL) write_cell(j, (name + "_cell").c_str(), id % 1000, id / 1000);
+}
+
+void write_packed_cell(Json &j, Ptr cell) {
+    short *at_cell = reinterpret_cast<short *>(cell);
+    if (at_cell[0] > 0 || at_cell[1] > 0) write_cell(j, "cell", at_cell[0], at_cell[1]);
+}
+
+// Names what a sidebar order builds.
+void write_product(Json &j, int rtti, int id) {
+    const int object[] = {RTTI_BUILDING, RTTI_INFANTRY, RTTI_UNIT, RTTI_AIRCRAFT};
+    for (int i = 0; i < 4; i++) {
+        if (rtti != object[i] && rtti != KINDS[i].builds) continue;
+        j.key("kind").str(KINDS[i].name);
+        List types = global_list(KINDS[i].types);
+        if (id >= 0 && id < types.count) j.key("type").str(type_id(types.items[id]).c_str());
+    }
+}
+
+// One command the local player gave.
+void record_order(Ptr event, int frame) {
+    int type = at<unsigned char>(event, EventClass_::Type);
+    if (type <= 0 || type >= int(std::size(EVENT_NAMES))) return;
+    const std::string name = EVENT_NAMES[type];
+    Ptr data = event + EventClass_::Data;
+    Json j = start_line("order", frame);
+    j.key("event").str(name.c_str()).key("house").num(at<int>(event, EventClass_::ID));
+    if (name == "MEGAMISSION" || name == "MEGAMISSION_F") {
+        write_target(j, "whom", data + MegaMission_::Whom);
+        j.key("mission").str(label(MISSIONS, at<signed char>(data, MegaMission_::Mission)));
+        write_target(j, "target", data + MegaMission_::Target);
+        write_target(j, "destination", data + MegaMission_::Destination);
+    } else if (name == "ARCHIVE") {
+        write_target(j, "whom", data + NavCom_::Whom);
+        write_target(j, "destination", data + NavCom_::Where);
+    } else if (name == "PRODUCE" || name == "SUSPEND" || name == "ABANDON" || name == "ABANDON_COUNT") {
+        write_product(j, at<int>(data, Specific_::Type), at<int>(data, Specific_::ID));
+    } else if (name == "PLACE") {
+        write_product(j, at<int>(data, Place_::Type), -1);
+        write_packed_cell(j, data + Place_::Where);
+    } else if (name == "SPECIAL_PLACE") {
+        j.key("super").num(at<int>(data, Special_::ID));
+        write_packed_cell(j, data + Special_::Where);
+    } else if (name == "SELLCELL") {
+        write_packed_cell(j, data + SellCell_::Where);
+    } else if (name == "GAMESPEED" || name == "ALLY") {
+        j.key("value").num(at<int>(data, General_::Value));
+    } else if (name == "POWERON" || name == "POWEROFF" || name == "IDLE" || name == "SCATTER" ||
+               name == "DEPLOY" || name == "PRIMARY" || name == "REPAIR" || name == "SELL") {
+        write_target(j, "whom", data + Target_::Whom);
+    }
+    file_writer().add_line(std::move(j.close('}').text));
+}
+
+void record_end(const char *result, int frame) {
+    if (!recorder.active) return;
+    Json j = start_line("end", frame);
+    file_writer().add_line(std::move(j.key("result").str(result).close('}').text));
+    file_writer().end_file();
+    recorder.active = false;
+}
+
+constexpr int KEY_SLOTS = 256;
+constexpr int KEY_SHIFT = 0x100, KEY_CTRL = 0x200, KEY_ALT = 0x400, KEY_RELEASE = 0x800;
+
+// Keys and clicks from the game's buffer.
+void record_input(int frame) {
+    static int read = -1;
+    Ptr keyboard = at<Ptr>(image(), rva::Keyboard);
+    if (!keyboard) return;
+    const unsigned short *buffer = &at<unsigned short>(keyboard, WWKeyboardClass_::Buffer);
+    int tail = at<int>(keyboard, WWKeyboardClass_::Tail);
+    if (tail < 0 || tail >= KEY_SLOTS) return;
+    // Network games carry typed chat.
+    if (read < 0 || !recorder.active || !recorder.local_game) read = tail;
+    while (read != tail) {
+        int value = buffer[read], key = value & 0xFF;
+        read = (read + 1) % KEY_SLOTS;
+        Json j = start_line("input", frame);
+        if (key == VK_LBUTTON || key == VK_RBUTTON || key == VK_MBUTTON) {
+            // Two more slots hold the position.
+            if ((tail - read + KEY_SLOTS) % KEY_SLOTS < 2) break;
+            int x = short(buffer[read]), y = short(buffer[(read + 1) % KEY_SLOTS]);
+            read = (read + 2) % KEY_SLOTS;
+            j.key("button").str(key == VK_LBUTTON ? "left" : key == VK_RBUTTON ? "right" : "middle");
+            write_cell(j, "pixel", x, y);
+        } else {
+            j.key("key").num(key);
+            if (value & KEY_SHIFT) j.key("shift").flag(true);
+            if (value & KEY_CTRL) j.key("ctrl").flag(true);
+            if (value & KEY_ALT) j.key("alt").flag(true);
+        }
+        j.key("down").flag(!(value & KEY_RELEASE));
+        file_writer().add_line(std::move(j.close('}').text));
+    }
+}
+
+// Written only when the view moves.
+void record_camera(int frame) {
+    Ptr tactical = at<Ptr>(image(), rva::TacticalMap);
+    if (!recorder.active || !tactical) return;
+    int *center = &at<int>(tactical, Tactical_::TacticalCoord);
+    int *view = &at<int>(image(), rva::TacticalRect);
+    Json body;
+    write_cell(body, "center", center[0], center[1]);
+    body.key("view").open('[').num(view[0]).num(view[1]).num(view[2]).num(view[3]).close(']');
+    if (body.text == recorder.camera) return;
+    recorder.camera = body.text;
+    Json j = start_line("camera", frame);
+    file_writer().add_line(std::move(j.raw(body.text).close('}').text));
+}
+
 std::string house_link(Ptr house) { return "\"house\":" + std::to_string(at<int>(house, HouseClass_::HeapID)); }
 
-template <class Visible> void record_snapshot(int frame, int explorer, Visible visible) {
+template <class Visible, class Name> void record_snapshot(int frame, int explorer, Visible visible, Name house_name) {
     if (!recorder.active) return;
+    recorder.frame = frame;
     recorder.pass++;
     Json j;
     j.open('{').key("t").str("snap").key("frame").num(frame).key("ms").num(epoch_ms());
@@ -276,7 +354,7 @@ template <class Visible> void record_snapshot(int frame, int explorer, Visible v
     for (Ptr house : global_list(rva::Houses)) {
         if (!house || !visible(house)) continue;
         Json links;
-        links.key("name").str(&at<char>(house, HouseClass_::IniName), 64);
+        links.key("name").str(house_name(house), 64);
         links.key("side").str(type_id(at<Ptr>(house, HouseClass_::Class)).c_str());
         write_changes(j, house, HOUSE_TABLE, at<int>(house, HouseClass_::HeapID), links.text);
     }
@@ -338,6 +416,7 @@ template <class Visible> void record_snapshot(int frame, int explorer, Visible v
     }
     file_writer().add_line(j.close('}').close('}').text);
 
+    record_camera(frame);
     if (recorder.last_cells < 0 || frame - recorder.last_cells >= MAP_FRAMES) {
         recorder.last_cells = frame;
         record_cells(frame, explorer);

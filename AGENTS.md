@@ -3,7 +3,10 @@
 - The mod is a `version.dll` proxy for OpenTS x64. Never patch Game.exe on disk.
 - Keep changes local. Nothing goes upstream to OpenTS.
 - Never write offsets by hand. Add fields to `FIELDS` in `gen_offsets.py`.
-- Read game memory only in `take_snapshot()` and `note_kill()`, on the game thread.
+- Read game memory only on the game thread: in `take_snapshot()`, `note_kill()`,
+  `note_orders()`, `note_result()` and `record_input()`.
+- Everything stays in `version.dll`: no helper programs, no Windows hooks.
+- Never record keys in network games, they carry chat.
 - The mod must never write game state. That desyncs network games.
 - Keep the `house_visible()` filter for network games.
 - Engine counters can be wrong: `HarvestedCredits` is never filled, and `CurBuildings` counts
@@ -16,7 +19,7 @@
   old files.
 - `src/dashboard.html` is one file without outside requests. EA owns the game's art, sounds, fonts and logos:
   draw everything new.
-- Keep the page plain: system font, neutral colors, no themed frames. Only the map looks retro.
+- Style the page like a score screen: black, green lines, Arial.
 - Pass every new enemy value through `secret()` in the page, or fair play leaks it.
 - The server is open to the home network. Keep the private address and `Host` checks in `http.cpp`.
 - `local.mk` holds the own PC for `make remote`. Never commit it.

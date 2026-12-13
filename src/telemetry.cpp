@@ -1,6 +1,7 @@
 #include "telemetry.h"
 
 #include <windows.h>
+#include <zlib.h>
 
 #include <algorithm>
 #include <atomic>
@@ -9,10 +10,14 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <cwctype>
 #include <deque>
+#include <filesystem>
 #include <map>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <utility>
@@ -209,6 +214,13 @@ bool house_visible(Ptr house, Ptr player, int game) {
     return local || house == player || (player && at<bool>(player, HouseClass_::IsObserver));
 }
 
+// Campaigns call every house "Computer".
+const char *house_name(Ptr house, Ptr player, int game) {
+    if (game != 0 || house != player) return &at<char>(house, HouseClass_::IniName);
+    const char *handle = &at<char>(image() + rva::Session, SessionClass_::Handle);
+    return *handle ? handle : "Player";
+}
+
 void write_player(Json &j, Ptr house, Ptr player, int frame) {
     unsigned char *rgb = &at<unsigned char>(house, HouseClass_::RemapColorRGB);
     char color[8];
@@ -217,7 +229,7 @@ void write_player(Json &j, Ptr house, Ptr player, int frame) {
 
     j.open('{');
     number("id", HouseClass_::HeapID);
-    j.key("name").str(&at<char>(house, HouseClass_::IniName), 64);
+    j.key("name").str(house_name(house, player, at<int>(image(), rva::Session + SessionClass_::Type)), 64);
     j.key("side").str(&at<char>(at<Ptr>(house, HouseClass_::Class), AbstractTypeClass_::IniName), 25);
     j.key("color").str(color);
     j.key("human").flag(at<bool>(house, HouseClass_::IsHuman));
@@ -530,7 +542,8 @@ void take_snapshot() {
         batch.map = map_text(scenario, explorer, player ? at<int>(player, HouseClass_::HeapID) : -1);
     }
     if (batch.reset) start_recording(batch.head, batch.map, map, !local, player ? at<int>(player, HouseClass_::HeapID) : -1);
-    record_snapshot(frame, explorer, [&](Ptr house) { return house_visible(house, player, game); });
+    record_snapshot(frame, explorer, [&](Ptr house) { return house_visible(house, player, game); },
+                    [&](Ptr house) { return house_name(house, player, game); });
 
     bool sampling = tracker.last_sample < 0 || frame - tracker.last_sample >= HISTORY_FRAMES;
     Json players, sample, scores;
@@ -556,9 +569,55 @@ void take_snapshot() {
     publish(batch, int(std::chrono::duration_cast<std::chrono::microseconds>(took).count()));
 }
 
+// Holds the player's orders until sent.
+void note_orders(size_t &recorded) {
+    Ptr queue = image() + rva::OutList;
+    size_t count = at<size_t>(queue, _Deque_val_::_Mysize), size = at<size_t>(queue, _Deque_val_::_Mapsize);
+    Ptr *blocks = at<Ptr *>(queue, _Deque_val_::_Map);
+    size_t first = at<size_t>(queue, _Deque_val_::_Myoff);
+    int frame = at<int>(image(), rva::Frame);
+    for (size_t i = recorded; recorder.active && size && i < count; i++)
+        record_order(blocks[(first + i) & (size - 1)], frame);
+}
+
+// The engine clears these within the frame.
+void note_result() {
+    auto set = [](size_t rva) { return at<bool>(image(), rva); };
+    const char *result = set(rva::PlayerWins) ? "won" : set(rva::PlayerLoses) ? "lost" :
+                         set(rva::PlayerRestarts) ? "restarted" : set(rva::PlayerAborts) ? "quit" : nullptr;
+    if (!result || !recorder.active) return;
+    // Skirmish flags name the wrong house.
+    Ptr player = at<Ptr>(image(), rva::PlayerPtr);
+    bool campaign = at<int>(image(), rva::Session + SessionClass_::Type) == 0;
+    if (!campaign && player && (set(rva::PlayerWins) || set(rva::PlayerLoses)))
+        result = at<bool>(player, HouseClass_::IsDefeated) ? "lost" : "won";
+    // Keep the final state too.
+    tracker.last_tick = 0;
+    take_snapshot();
+    record_end(result, at<int>(image(), rva::Frame));
+}
+
+// Replaces one call in Main_Loop.
+void on_queue() {
+    // Network games may send orders later.
+    static size_t recorded = 0;
+    try {
+        note_orders(recorded);
+    } catch (...) {
+    }
+    reinterpret_cast<void (*)()>(image() + rva::Queue_AI)();
+    try {
+        int game = at<int>(image(), rva::Session + SessionClass_::Type);
+        recorded = game == 0 || game == 5 ? 0 : at<size_t>(image() + rva::OutList, _Deque_val_::_Mysize);
+        note_result();
+    } catch (...) {
+    }
+}
+
 // Replaces one call in Main_Loop.
 void on_frame() {
     try {
+        record_input(at<int>(image(), rva::Frame));
         take_snapshot();
     } catch (...) {
     }
@@ -610,18 +669,15 @@ template <class Items, class Text> std::string join(const Items &items, Text tex
     return out + "]";
 }
 
-}  // namespace
-
-bool Telemetry::install_hook() {
-    if (!build_matches()) return false;
-    Ptr site = image() + rva::HookSite;
-    if (at<unsigned char>(site, 0) != 0xE8 || site + 5 + at<int>(site, 1) != image() + rva::Sync_Delay) return false;
+// Points one call at our function.
+bool redirect_call(size_t site_rva, size_t original, void *target) {
+    Ptr site = image() + site_rva;
+    if (at<unsigned char>(site, 0) != 0xE8 || site + 5 + at<int>(site, 1) != image() + original) return false;
 
     unsigned char *thunk = alloc_near(site);
     if (!thunk) return false;
     // jmp [rip+0], then the address.
     const unsigned char jump[] = {0xFF, 0x25, 0, 0, 0, 0};
-    void *target = reinterpret_cast<void *>(&on_frame);
     memcpy(thunk, jump, sizeof jump);
     memcpy(thunk + sizeof jump, &target, sizeof target);
 
@@ -631,6 +687,16 @@ bool Telemetry::install_hook() {
     at<int>(site, 1) = int(reinterpret_cast<Ptr>(thunk) - (site + 5));
     VirtualProtect(site, 5, old, &old);
     FlushInstructionCache(GetCurrentProcess(), site, 5);
+    return true;
+}
+
+}  // namespace
+
+bool Telemetry::install_hook() {
+    if (!build_matches()) return false;
+    if (!redirect_call(rva::HookSite, rva::Sync_Delay, reinterpret_cast<void *>(&on_frame))) return false;
+    redirect_call(rva::QueueSite, rva::Queue_AI, reinterpret_cast<void *>(&on_queue));
+    DWORD old;
     // Swap the engine's kill functions.
     struct Slot { size_t slot, original; void *hook; };
     const Slot slots[] = {

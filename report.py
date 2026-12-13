@@ -43,13 +43,16 @@ def read_lines(path):
     """Yield lines, ignoring a cut-off last one."""
     opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8") as file:
-        for text in file:
-            try:
-                yield json.loads(text)
-            except json.JSONDecodeError:
-                if text.endswith("\n"):
-                    raise
-                print("The last line is incomplete.", file=sys.stderr)
+        try:
+            for text in file:
+                try:
+                    yield json.loads(text)
+                except json.JSONDecodeError:
+                    if text.endswith("\n"):
+                        raise
+                    print("The last line is incomplete.", file=sys.stderr)
+        except EOFError:
+            print("The recording is cut off.", file=sys.stderr)
 
 
 def replay(path):

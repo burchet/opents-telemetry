@@ -3,29 +3,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>OpenTS telemetry</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l6 3.5v7L8 15l-6-3.5v-7z' fill='%234c8dff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l6 3.5v7L8 15l-6-3.5v-7z' fill='%2322e06a'/%3E%3C/svg%3E">
 <style>
-:root { color-scheme: dark; --page: #121316; --panel: #1b1d21; --raised: #272a30; --hover: #31353c; --line: #353941; --grid: #2a2d33; --ink: #e8e9eb; --dim: #a0a5ad; --accent: #4c8dff;
-  --good: #3fb968; --warn: #e0a130; --bad: #f2645a;
+:root { color-scheme: dark; --page: #000; --panel: #15170f; --hover: #17401f; --line: #1f6b3b; --grid: #173321; --ink: #c4f5d4; --dim: #3fb56b; --accent: #22e06a;
+  --raised: #10261a; --good: #22e06a; --warn: #ffb81f; --bad: #ff4a3a;
   --s0: #c89400; --s1: #3878f0; --s2: #e23030; --s3: #00a0b0; --s4: #e87018; --s5: #e058a0; --s6: #9858e8; --s7: #12a050; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums;
-  display: grid; grid-template: "top top" 48px "stage side" minmax(0, 1fr) "log side" 176px / minmax(0, 1fr) 320px; gap: 8px; padding: 8px; }
+body { background: var(--page); color: var(--ink); font: 14px/1.4 Arial, Helvetica, sans-serif; font-variant-numeric: tabular-nums;
+  display: grid; grid-template: "top top" 48px "stage side" minmax(0, 1fr) "log side" 176px / minmax(0, 1fr) 320px; gap: 8px; padding: 20px 8px; }
+body::before, body::after { content: "01 01 10 01 11 01 01 0 01 010100 10 10 101 0110 1 1 11 0 1010 10 10110 101 1 11 0 1 0 001 1 0 1 0 1 110 1 0 10101 01 00101 0101 0 110 0101 01 1010 101 010101 01010101 0101 010101 010000 110 11 1001 111 1 011 010 101010"; position: fixed; left: 8px; right: 8px; top: 2px; overflow: hidden; white-space: nowrap; font: 11px/16px Consolas, monospace; letter-spacing: .35em; color: #128a43; }
+body::after { top: auto; bottom: 2px; }
 button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; }
+button { cursor: pointer; background: var(--raised); border: 1px solid var(--line); border-radius: 0; padding: 5px 11px; }
 button:hover:not(:disabled) { background: var(--hover); }
-button[aria-pressed=true], button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: #07142c; }
+button[aria-pressed=true], button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: #03200f; }
 button:disabled { cursor: default; opacity: .55; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-h2 { margin: 0; font-size: 14px; font-weight: 600; }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; position: relative; min-width: 0; min-height: 0; }
+h2 { margin: 0; font-size: 14px; font-weight: 400; text-transform: uppercase; letter-spacing: .16em; color: var(--accent); }
+.panel { background: radial-gradient(circle at 50% 40%, #2b2818, #0000 70%), repeating-radial-gradient(circle at 17% 71%, #ffffff06 0 2px, #0000 3px 11px), var(--panel); border: 1px solid var(--line); position: relative; min-width: 0; min-height: 0; }
 .icon { fill-rule: evenodd; width: 1.2em; height: 1.2em; fill: currentColor; vertical-align: -.22em; }
 .soft { color: var(--dim); }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; flex: none; }
 
 header { grid-area: top; display: flex; align-items: center; gap: 16px; padding: 0 14px; }
-header h1 { font-size: 16px; font-weight: 600; margin: 0; white-space: nowrap; }
+header h1 { font-size: 15px; font-weight: 400; margin: 0; white-space: nowrap; text-transform: uppercase; letter-spacing: .18em; color: var(--accent); }
+nav button, #fair, th, .tools button { text-transform: uppercase; letter-spacing: .08em; }
 #place { flex: 1; min-width: 0; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 nav { display: flex; gap: 4px; }
 nav button:not([aria-selected=true]) { background: none; border-color: #0000; }
@@ -99,7 +102,7 @@ dt { color: var(--dim); } dd { margin: 0; text-align: right; }
 .lossy { color: var(--bad); }
 
 .charts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
-.chart { border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
+.chart { border: 1px solid var(--line); background: #14782d29; padding: 12px; min-width: 0; }
 .plot { position: relative; margin-top: 8px; }
 .plot svg { display: block; width: 100%; height: auto; }
 .plot text { fill: var(--dim); font-size: 11px; }
@@ -120,7 +123,24 @@ tbody tr[data-id]:hover td { background: var(--hover); }
 .filters input:not([type=checkbox]), .filters select { background: var(--page); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
 .filters input[type=checkbox] { accent-color: var(--accent); vertical-align: -2px; }
 
+.debrief { max-width: 980px; margin: auto; text-align: center; }
+.debrief > h2 { font-size: 22px; }
+.debrief .cols { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 20px; margin-top: 22px; align-items: start; }
+.debrief .box { border: 1px solid var(--line); background: #14782d29; padding: 12px 8px; margin: 6px 0 20px; }
+.debrief .big { font-size: 44px; font-weight: 700; color: var(--accent); line-height: 1.15; }
+.debrief .emblem { width: min(150px, 70%); margin-bottom: 18px; }
+.debrief .glow { height: 10px; background: #23ff2f; box-shadow: 0 0 14px 4px #23ff2f; opacity: .8; }
+.debrief dl { text-align: left; background: #14782d29; margin: 0; padding: 12px; font-size: 14px; }
+.armies { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); border-radius: 50% 50% 0 0 / 14% 14% 0 0; padding-top: 24px; }
+.army + .army { border-left: 1px solid var(--line); }
+.army strong { display: block; font-size: 36px; color: var(--c); }
+.columns { display: flex; justify-content: center; gap: 36px; height: 240px; border-bottom: 1px solid var(--line); }
+.column { width: 44px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-left: 1px solid var(--line); }
+.column i { width: 24px; background: var(--c); opacity: .72; min-height: 2px; margin-top: 4px; }
+.labels { display: flex; justify-content: center; gap: 14px; font-size: 13px; padding: 6px 0; color: var(--accent); }
+
 @media (max-width: 900px) {
+  .debrief .cols { grid-template-columns: 1fr; }
   html, body { height: auto; }
   body { grid-template: "top" auto "stage" 62vh "side" auto "log" 220px / minmax(0, 1fr); }
   header { flex-wrap: wrap; padding: 10px; gap: 8px 12px; } #place { order: 1; flex-basis: 100%; } nav { flex-wrap: wrap; }
@@ -157,6 +177,7 @@ tbody tr[data-id]:hover td { background: var(--hover); }
     <button role="tab" data-view="intel">Intel</button>
     <button role="tab" data-view="forces">Forces</button>
     <button role="tab" data-view="database">Database</button>
+    <button role="tab" data-view="debrief">Debrief</button>
   </nav>
   <button id="fair" aria-pressed="false" title="Show only what your side can see (P)">Fair play</button>
   <div id="link" data-state="lost"><i></i><span>No signal</span></div>
@@ -202,6 +223,7 @@ tbody tr[data-id]:hover td { background: var(--hover); }
     </div>
     <table id="types"></table>
   </div>
+  <div id="view-debrief" class="view" hidden><div class="debrief"></div></div>
   <div id="standby"><b>No live match</b><span id="reason">Waiting for the game.</span></div>
 </main>
 
@@ -634,6 +656,31 @@ function drawIntel() {
     + row('Allies', p => p.allies.filter(a => list.some(q => q.id === a && a !== p.id)).map(a => escape(nameOf(a))).join(', ') || 'none') + '</tbody>');
 }
 
+// ---- Debrief ----
+const MEDAL = `<svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><radialGradient id="gold" cx=".38" cy=".32"><stop offset="0" stop-color="#fffbc4"/><stop offset=".55" stop-color="#f2c33c"/><stop offset="1" stop-color="#6d4a0c"/></radialGradient><circle cx="50" cy="50" r="48" fill="url(#gold)"/><circle cx="50" cy="50" r="40" fill="none" stroke="#7a560f" stroke-width="2"/><path d="M50 17l8 23h25L63 54l8 25-21-15-21 15 8-25-20-14h25z" fill="#8a6413"/></svg>`;
+
+function drawDebrief() {
+  const me = viewer() ?? focus();
+  if (!me) return;
+  // Trains and aliens stay out.
+  const armies = shown().filter(p => /^(gdi|nod)/i.test(p.side));
+  const sides = [armies.filter(p => friendly(p.id)), armies.filter(p => !friendly(p.id))];
+  const total = (list, key) => list.some(p => secret(p.id)) ? null : list.reduce((sum, p) => sum + p[key], 0);
+  const figures = sides.map(list => [total(list, 'buildings_lost'), total(list, 'units_lost')]);
+  const most = Math.max(1, ...figures.flat().map(Number));
+  const title = (list, other) => { const names = [...new Set(list.map(p => p.side.replace(/\d+$/, '').trim().toUpperCase()))]; return names.length === 1 ? names[0] : other; };
+  const army = (list, i) => `<div class="army" style="--c:${i ? '#ff2a1f' : '#ffb81f'}"><div class="columns">${figures[i].map(n => `<div class="column">${n ?? '?'}<i style="height:${(n ?? 0) / most * 210}px"></i></div>`).join('')}</div><div class="labels"><span>Structures</span><span>Units</span></div><strong>${escape(title(list, i ? 'ENEMY' : 'ALLIES'))}</strong></div>`;
+  const score = game.scores[me.id], killed = score?.killed.total ?? 0, lost = score?.lost.total ?? 0;
+  const ratio = lost ? `${(killed / lost).toFixed(1)} : 1` : killed ? 'Flawless' : '–';
+  const rows = [['Units killed', me.units_killed], ['Buildings killed', me.buildings_killed], ['Harvested', me.credits_harvested], ['Spent', me.credits_spent], ['Points', me.points]];
+  setHtml('#view-debrief .debrief', `<h2>${me.defeated ? 'Mission failed' : 'Mission debrief'}</h2><div class="soft">${escape(game.state.title || game.state.map)} · ${escape(me.name)}</div>
+    <div class="cols"><div>${MEDAL}<div class="glow"></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${count(b)}</dd>`).join('')}</dl></div>
+    <div><div class="armies">${sides.map(army).join('')}</div><h2>Casualties</h2></div>
+    <div><h2>Kill value ratio</h2><div class="box"><div class="big">${ratio}</div><div class="soft">${count(killed)} destroyed · ${count(lost)} lost</div></div>
+    <h2>Currency</h2><div class="box"><div class="big">${count(me.credits)}</div></div>
+    <h2>Mission time</h2><div class="big">${clock(game.state.frame)}</div><div class="soft">game clock</div></div></div>`);
+}
+
 // ---- Tables ----
 function drawTable(name, columns, rows, limit = 400) {
   const [by, way] = ui.sort[name], column = columns.find(c => c.key === by) ?? columns[0];
@@ -794,6 +841,7 @@ function accept(s) {
   if (s.match !== game.match) { if (!game.loading) startMatch(s.match).catch(console.error); return; }
   drawSidebar(); drawCard(); watchBase();
   if (ui.view === 'forces') drawForces();
+  if (ui.view === 'debrief') drawDebrief();
 }
 
 async function refresh() {
@@ -810,9 +858,10 @@ function drawView() {
   if (ui.view === 'intel') drawIntel();
   if (ui.view === 'forces') drawForces();
   if (ui.view === 'database') drawDatabase();
+  if (ui.view === 'debrief') drawDebrief();
 }
 function pickView(name) {
-  ui.view = ['tactical', 'intel', 'forces', 'database'].includes(name) ? name : 'tactical';
+  ui.view = ['tactical', 'intel', 'forces', 'database', 'debrief'].includes(name) ? name : 'tactical';
   $$('.view').forEach(v => v.hidden = v.id !== 'view-' + ui.view);
   $$('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.view === ui.view));
   if (location.hash.slice(1) !== ui.view) history.replaceState(null, '', '#' + ui.view);

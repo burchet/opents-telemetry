@@ -41,6 +41,7 @@ network open `http://<address of the game PC>:8765/`.
 - **Tactical** draws the map with every unit, building, target and tiberium field. Drag to move,
   scroll to zoom, click an object for details. A click on the radar moves the view.
 - **Intel** has charts and the full score. **Forces** lists all objects. **Database** lists all types.
+  **Debrief** shows casualties, kill value ratio, credits and time like a score screen.
 - The sidebar follows one player: credits, power, production, owned objects and superweapons.
   A click on an icon steps through those objects on the map.
 - **Voice** reads messages aloud with a voice of your system. It is off at first.
@@ -112,17 +113,21 @@ In network games the API shows only your own side, unless you are an observer.
 
 ## Recordings
 
-The mod writes each match to `Telemetry/<UTC time>_<map>.jsonl` next to `Game.exe`. The file holds
+The mod writes each match to `Telemetry/<UTC time>_<map>.jsonl.gz` next to `Game.exe`. The file holds
 raw engine values and no computed scores, so you can change the analysis and run it again on old
 matches. Set `OPENTS_TELEMETRY_RECORD=0` to turn recording off.
 
+Each new match first deletes the oldest recordings until the folder holds at most 500 MB. The newest
+old one always stays. Copy recordings elsewhere to keep them. Compression uses
+[zlib](https://zlib.net/), built into `version.dll`.
+
 `report.py FILE` rebuilds the match and prints a summary. `--csv OUT` writes a timeline. It also
-reads `.jsonl.gz`. For your own analysis, import `replay` from `report.py`:
+reads uncompressed `.jsonl` files. For your own analysis, import `replay` from `report.py`:
 
 ```python
 from report import replay
 
-for match, line in replay("match.jsonl"):
+for match, line in replay("match.jsonl.gz"):
     units = match.tables["unit"]  # every field of every unit at match.frame
 ```
 
@@ -136,12 +141,23 @@ Each line is a JSON object with a type in `t`:
 | `snap` | Changed fields of each house, object, factory and superweapon, by id |
 | `cells` | Changed cells as x, y, land, overlay, overlay data. Every 225 frames |
 | `kill` | Each raw `Record_The_Kill` call, including sales and captures |
+| `order` | Each command of the local player: event, object ids or cells, unit type |
+| `input` | Keys and mouse buttons from the game's input buffer. Local games only |
+| `camera` | View center in map pixels and view rectangle. On change |
+| `end` | `won`, `lost`, `restarted` or `quit`. Missing when the game just closed |
 
 - Field names are the engine's own names from `Game.pdb`. A field is 0 until a line sets it.
   `snap` lines come up to five per second. `gone` lists ids that left the game.
 - `TarCom` and `NavCom` hold the id of the target, or 0.
 - Numbers, flags, enums and arrays of up to 32 entries are recorded. Not recorded: other pointers,
-  strings, longer arrays, bullets, particles, AI teams, triggers and player input.
+  strings, longer arrays, bullets, particles, AI teams and triggers.
+- `order` lines repeat for each object of a group order. `PLACE` without a `cell` is mostly the
+  sidebar releasing a finished unit by itself.
+- `key` is a Windows virtual key code. `pixel` is in game screen pixels.
+- View center: `x = (X - Y) * 24 / 256`, `y = (X + Y) * 12 / 256` minus the height lift, with
+  `X` and `Y` in leptons.
+- In campaigns your house carries the `Handle` from `SUN.INI`, or `Player`.
+- `input` also holds keys typed into game dialogs, such as save names.
 - Files hold player names but no IP addresses. Look at that before you share one.
 - In network games a file holds only what the API may show.
 - Loading a save starts a new file.
@@ -153,6 +169,7 @@ Each line is a JSON object with a type in `t`:
 2. The mod redirects one call in `Main_Loop`, the `Sync_Delay` call at the end of each frame.
    The game thread copies the state there, so no data changes mid-read.
 3. The mod also wraps the engine's `Record_The_Kill` method, which names victim and killer.
+   It redirects `Queue_AI` to read your orders and the match result.
 4. A second thread serves the copies over HTTP.
 
 `gen_offsets.py` reads every address and field offset from `Game.pdb`. The mod compares the

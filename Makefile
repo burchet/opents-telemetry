@@ -11,6 +11,11 @@ PORT    ?= 8765
 RELEASE := build/opents
 PACKAGE := version.dll tui.py report.py README.md LICENSE
 
+ZLIB_VERSION := 1.3.1
+ZLIB_SHA256  := 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
+ZLIB         := build/zlib-$(ZLIB_VERSION)
+ZLIB_PARTS   := adler32 crc32 deflate trees zutil
+
 all: build deploy
 
 deps:
@@ -24,8 +29,16 @@ $(OUT)/offsets.h: gen_offsets.py | $(OUT)/.dir
 $(OUT)/dashboard.cpp: src/dashboard.html embed.py | $(OUT)/.dir
 	python3 embed.py $< $@
 
-$(OUT)/version.dll: $(SOURCES) src/version.def src/telemetry.h src/json.h src/analysis.h src/recorder.h $(OUT)/offsets.h
-	$(BOX) $(CXX) $(FLAGS) -shared -static -s -o $@ $(SOURCES) src/version.def -lws2_32
+$(OUT)/version.dll: $(SOURCES) src/version.def src/telemetry.h src/json.h src/analysis.h src/recorder.h src/writer.h $(OUT)/offsets.h $(ZLIB)/libz.a
+	$(BOX) $(CXX) $(FLAGS) -I$(ZLIB) -shared -static -s -o $@ $(SOURCES) src/version.def $(ZLIB)/libz.a -lws2_32
+
+# Builds the compressor from checked sources.
+$(ZLIB)/libz.a:
+	mkdir -p build
+	curl -sSfL -o $(ZLIB).tar.gz https://github.com/madler/zlib/releases/download/v$(ZLIB_VERSION)/zlib-$(ZLIB_VERSION).tar.gz
+	echo "$(ZLIB_SHA256)  $(ZLIB).tar.gz" | sha256sum -c
+	tar -xzf $(ZLIB).tar.gz -C build
+	cd $(ZLIB) && $(BOX) x86_64-w64-mingw32-gcc -O2 -c $(ZLIB_PARTS:=.c) && $(BOX) x86_64-w64-mingw32-ar rcs libz.a $(ZLIB_PARTS:=.o)
 
 $(OUT)/.dir:
 	mkdir -p $(OUT) && touch $@
@@ -54,7 +67,7 @@ tui:
 
 # Reports on the newest recorded match.
 report:
-	python3 report.py "$$(ls -t "$(GAME)"/Telemetry/*.jsonl | head -1)"
+	python3 report.py "$$(ls -t "$(GAME)"/Telemetry/*.jsonl* | head -1)"
 
 # Starts the game through Steam.
 run:

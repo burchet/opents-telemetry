@@ -10,7 +10,7 @@ make deps     # install MinGW and LLVM in the arch box
 make          # build version.dll and copy it to the game
 make run      # start the game through Steam
 make tui      # follow the game in a terminal
-make serve    # open the web dashboard
+make serve    # open the web command screen
 make report   # sum up the newest recorded match
 make undeploy # remove the mod
 ```
@@ -23,6 +23,22 @@ WINEDLLOVERRIDES="version=n,b" %command%
 
 Set `OPENTS_TELEMETRY_PORT` to change port 8765.
 
+## Command screen
+
+Open `http://localhost:8765/` while the game runs, or use `make serve`.
+
+- **Tactical** draws the map with every unit, building, target and tiberium field. Drag to move,
+  scroll to zoom, click an object for details. A click on the radar moves the view.
+- **Intel** has charts and the full score. **Forces** lists all objects. **Database** lists all types.
+- The sidebar follows one player: credits, power, production, owned objects and superweapons.
+  A click on an icon steps through those objects on the map.
+- **Voice** reads messages aloud with a voice of your system. It is off at first.
+
+Keys: `1` to `8` pick a player, `F` whole map, `H` base, `A` follow fights, `S` sight ranges,
+arrows move, `Esc` clears the selection. `?player=2#intel` opens a player and view directly.
+
+The page only shows the game, it cannot give orders. It uses no game artwork.
+
 ## API
 
 The server listens on 127.0.0.1 only and is read-only.
@@ -34,7 +50,7 @@ The server listens on 127.0.0.1 only and is read-only.
 | `/players` | Match and players |
 | `/objects` | Every building, unit, infantry and aircraft on the map |
 | `/score` | Income, value owned, lost and killed, idle production |
-| `/types` | Name, category, cost, health and more per type. Fixed during a match |
+| `/types` | Name, category, cost, health, building size and more per type. Fixed during a match |
 | `/map` | Terrain, height levels, tiberium and start locations. Updated every 225 frames |
 | `/events?since=N` | Events after `N`, see below |
 | `/history` | Economy and army samples, one per 75 frames |

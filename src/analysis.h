@@ -74,6 +74,9 @@ std::string types_text() {
             if (kind.list == rva::Buildings) {
                 number("power", BuildingTypeClass_::Power);
                 number("power_drain", BuildingTypeClass_::Drain);
+                int size = at<int>(type, BuildingTypeClass_::Size);
+                int footprint = size >= 0 && size < int(std::size(FOOTPRINTS)) ? FOOTPRINTS[size] : 11;
+                j.key("size").open('[').num(footprint / 10).num(footprint % 10).close(']');
             }
             j.close('}');
         }

@@ -22,7 +22,7 @@ FIELDS = {
         "CurrentMission", "Veterancy", "House", "TarCom", "Ammo", "Storage"],
     "UnitClass": ["Class"],
     "UnitTypeClass": ["IsToHarvest", "IsToVeinHarvest"],
-    "BuildingTypeClass": ["ToBuild", "Power", "Drain", "IsWall", "IsConstructionYard", "IsRefinery", "IsBaseDefense"],
+    "BuildingTypeClass": ["Size", "ToBuild", "Power", "Drain", "IsWall", "IsConstructionYard", "IsRefinery", "IsBaseDefense"],
     "InfantryClass": ["Class"],
     "AircraftClass": ["Class"],
     "BuildingClass": ["Class", "IsRepairing"],
@@ -231,6 +231,11 @@ def main(exe, pdb, out):
         if value is None:
             sys.exit(f"Enum {name} is missing.")
         lines.append(f"constexpr int {name} = {value};")
+    # BSIZE_32 means three by two cells.
+    sizes = {value: name[6:] for name, value in types.enums.items() if re.fullmatch(r"BSIZE_\d\d(_REF)?", name)}
+    if sorted(sizes) != list(range(len(sizes))):
+        sys.exit("Building sizes have gaps.")
+    lines.append(f"constexpr int FOOTPRINTS[] = {{{', '.join(str(int(sizes[i][:2])) for i in range(len(sizes)))}}};")
     lines.append("")
 
     for owner, names in FIELDS.items():

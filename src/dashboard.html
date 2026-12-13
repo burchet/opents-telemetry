@@ -1,103 +1,571 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-side="GDI">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>OpenTS telemetry</title>
+<title>Tiberian Sun command</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l6 3.5v7L8 15l-6-3.5v-7z' fill='%23e8bc48'/%3E%3C/svg%3E">
 <style>
-:root { color-scheme: light dark; --page: #f9f9f9; --surface: #fff; --ink: #191919; --soft: #666; --grid: #e7e7e7; --axis: #c2c2c2;
-  --s0: #257de0; --s1: #f47230; --s2: #00b894; --s3: #f2a600; --s4: #ee7fac; --s5: #008a17; --s6: #6a4ce2; --s7: #ec4647; }
-@media (prefers-color-scheme: dark) { :root { --page: #0b0b0b; --surface: #191919; --ink: #efefef; --soft: #9c9c9c; --grid: #303030; --axis: #474747;
-  --s0: #338ced; --s1: #e76624; --s2: #00a888; --s3: #d28e05; --s4: #e24d8b; --s5: #0aac23; --s6: #9887ef; --s7: #eb6263; } }
-body { margin: 0; padding: 20px; background: var(--page); color: var(--ink); font: 14px system-ui, sans-serif; }
-h1 { font-size: 18px; margin: 0 0 4px; }
-h2 { font-size: 14px; margin: 0 0 8px; }
-#status { color: var(--soft); margin-bottom: 16px; }
-main { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
-section { background: var(--surface); border-radius: 8px; padding: 14px; min-width: 0; }
-.wide { grid-column: 1 / -1; overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
-th { color: var(--soft); font-weight: 500; }
-th:first-child, td:first-child, td:last-child, th:last-child { text-align: left; }
-.key { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 6px; }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--soft); margin-bottom: 6px; }
-svg { display: block; width: 100%; height: auto; }
-svg text { fill: var(--soft); font-size: 11px; }
+:root { color-scheme: dark; --main: #e8bc48; --dim: #a98f4e; --line: #5c5030; --page: #0a0906; --panel: #14130d; --metal: #2a2619; --metal2: #1b1910; --ink: #ece6d2; --grid: #2c281b;
+  --good: #35d07f; --warn: #f2b12e; --bad: #ff5a4a;
+  --s0: #338ced; --s1: #e76624; --s2: #00a888; --s3: #d28e05; --s4: #e24d8b; --s5: #0aac23; --s6: #9887ef; --s7: #eb6263; }
+[data-side=Nod] { --main: #ff5d48; --dim: #bd7a70; --line: #66302a; --page: #0a0605; --panel: #150c0b; --metal: #2e1a17; --metal2: #1d100e; --ink: #f1e2de; --grid: #33201d; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--page); color: var(--ink); font: 13px/1.35 "Bahnschrift", "Roboto Condensed", "DejaVu Sans Condensed", "Arial Narrow", sans-serif; font-variant-numeric: tabular-nums;
+  display: grid; grid-template: "top top" 46px "stage side" minmax(0, 1fr) "log side" 170px / minmax(0, 1fr) 316px; gap: 6px; padding: 6px; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: linear-gradient(var(--metal), var(--metal2)); border: 1px solid var(--line); border-top-color: var(--dim); padding: 4px 10px; }
+button:hover { color: var(--main); }
+button[aria-pressed=true], button[aria-selected=true] { background: var(--main); color: #110d04; border-color: var(--main); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--main); }
+.panel { background: var(--panel); border: 1px solid var(--line); box-shadow: inset 0 0 0 2px var(--page), inset 0 0 0 3px var(--grid); position: relative; min-width: 0; min-height: 0; }
+.icon { fill-rule: evenodd; width: 1.2em; height: 1.2em; fill: currentColor; vertical-align: -.22em; }
+.soft { color: var(--dim); }
+.key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; flex: none; box-shadow: 0 0 0 1px var(--page); }
+
+header { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 0 12px; overflow: hidden; }
+header h1 { font-size: 17px; letter-spacing: .2em; margin: 0; color: var(--main); text-transform: uppercase; white-space: nowrap; }
+#place { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+nav { display: flex; gap: 4px; margin-left: auto; }
+nav button { letter-spacing: .08em; text-transform: uppercase; }
+#link { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+#link i { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
+#link[data-state=live] i { background: var(--good); }
+#link[data-state=paused] i { background: var(--warn); }
+
+#stage { grid-area: stage; overflow: hidden; }
+.view { position: absolute; inset: 4px; overflow: auto; padding: 12px; }
+.view[hidden] { display: none; }
+#view-tactical { padding: 0; overflow: hidden; }
+#field { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+#field.drag { cursor: grabbing; }
+.tools { position: absolute; left: 8px; top: 8px; display: flex; gap: 4px; }
+.tools button { opacity: .92; }
+#card { position: absolute; left: 8px; bottom: 8px; width: 262px; padding: 10px 12px; background: color-mix(in srgb, var(--panel) 93%, transparent); border: 1px solid var(--line); }
+#card[hidden] { display: none; }
+#card strong { font-size: 15px; }
+#card button { position: absolute; right: 6px; top: 6px; padding: 0 7px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; margin: 8px 0 0; }
+dt { color: var(--dim); } dd { margin: 0; text-align: right; }
+.bar { height: 8px; background: var(--page); border: 1px solid var(--line); margin-top: 6px; }
+.bar i { display: block; height: 100%; }
+#standby { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: repeating-linear-gradient(0deg, #0000 0 3px, #0004 3px 4px), var(--panel); gap: 8px; }
+#standby[hidden] { display: none; }
+#standby b { font-size: 26px; letter-spacing: .22em; text-transform: uppercase; color: var(--main); }
+
+#side { grid-area: side; display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow: hidden; }
+#radar { position: relative; background: #050604; border: 1px solid var(--line); height: 172px; flex: none; }
+#radar canvas { width: 100%; height: 100%; display: block; cursor: pointer; touch-action: none; }
+#money { display: flex; justify-content: space-between; align-items: baseline; background: var(--page); border: 1px solid var(--line); padding: 2px 10px; }
+#credits { font-size: 25px; color: var(--main); letter-spacing: .05em; }
+#commanders { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#commanders button { display: flex; align-items: center; padding: 3px 7px; overflow: hidden; white-space: nowrap; }
+#commanders button span:last-child { overflow: hidden; text-overflow: ellipsis; }
+#commanders .out { text-decoration: line-through; }
+.base { flex: 1; min-height: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 6px; }
+#power { position: relative; border: 1px solid var(--line); background: var(--page); }
+#power i { position: absolute; left: 2px; right: 2px; bottom: 2px; mask: repeating-linear-gradient(0deg, #000 0 4px, #0000 4px 6px); transition: height .4s; }
+#power b { position: absolute; left: -2px; right: -2px; height: 2px; background: var(--ink); transition: bottom .4s; }
+.build { display: flex; flex-direction: column; min-height: 0; gap: 4px; }
+#tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+#tabs button { padding: 4px 0; font-size: 15px; position: relative; }
+#tabs button.busy::after { content: ""; position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; background: var(--good); }
+#cameos { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 66px; gap: 4px; align-content: start; scrollbar-width: thin; }
+.cameo { position: relative; padding: 0; overflow: hidden; display: block; }
+.cameo .icon { position: absolute; left: 50%; top: 7px; width: 34px; height: 34px; margin-left: -17px; color: var(--main); }
+.cameo em { position: absolute; inset: auto 0 0; background: #000a; color: var(--ink); font-style: normal; font-size: 10.5px; line-height: 12px; padding: 1px 3px; max-height: 26px; overflow: hidden; }
+.cameo u { position: absolute; right: 3px; top: 1px; text-decoration: none; font-weight: 700; color: var(--ink); text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.cameo s { position: absolute; inset: 0; text-decoration: none; display: grid; place-content: center; font-weight: 700; font-size: 14px; color: #fff; text-shadow: 0 0 4px #000, 0 0 4px #000; padding-bottom: 16px;
+  background: conic-gradient(#0000 calc(var(--p) * 1%), #000b 0); }
+.cameo[aria-pressed=true] { background: linear-gradient(var(--metal), var(--metal2)); outline: 2px solid var(--main); outline-offset: -2px; }
+#supers { display: grid; gap: 3px; }
+#supers div { display: flex; justify-content: space-between; border: 1px solid var(--line); background: var(--page); padding: 2px 8px; }
+#supers .ready { color: var(--bad); font-weight: 700; }
+
+#log { grid-area: log; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 8px 12px; }
+#eva { display: flex; gap: 10px; align-items: center; padding-bottom: 5px; border-bottom: 1px solid var(--grid); }
+#line { font-size: 15px; letter-spacing: .04em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#events { list-style: none; margin: 4px 0 0; padding: 0; overflow-y: auto; scrollbar-width: thin; }
+#events button { background: none; border: 0; padding: 1px 0; text-align: left; width: 100%; }
+#events time { color: var(--dim); display: inline-block; width: 48px; }
+.lossy { color: var(--bad); }
+
+.charts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
+.chart { border: 1px solid var(--grid); padding: 10px; min-width: 0; }
 .plot { position: relative; }
-.tip { position: absolute; top: 8px; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 8px; display: none; }
-#events { list-style: none; margin: 0; padding: 0; height: 300px; overflow-y: auto; }
-#events li { padding: 3px 0; }
-#events time { color: var(--soft); margin-right: 8px; }
+.plot svg { display: block; width: 100%; height: auto; }
+.plot text { fill: var(--dim); font-size: 11px; }
+.plot .name { fill: var(--ink); }
+.tip { position: absolute; top: 6px; pointer-events: none; background: var(--page); border: 1px solid var(--line); padding: 6px 8px; display: none; z-index: 1; white-space: nowrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 0 0 12px; }
+.legend span { display: flex; align-items: center; }
+.scroll { overflow-x: auto; margin-top: 14px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--dim); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+th button { background: none; border: 0; padding: 0; color: inherit; }
+th:first-child, td:first-child, .text { text-align: left; }
+tbody tr[data-id] { cursor: pointer; }
+tbody tr[data-id]:hover { background: var(--metal); }
+#view-forces, #view-database { padding-top: 0; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 0 8px; }
+.filters input, .filters select { background: var(--page); border: 1px solid var(--line); padding: 4px 8px; }
+
+@media (max-width: 900px) {
+  html, body { height: auto; }
+  body { grid-template: "top" auto "stage" 62vh "side" auto "log" 200px / minmax(0, 1fr); }
+  header { flex-wrap: wrap; padding: 8px; } nav { margin: 0; flex-wrap: wrap; }
+  #cameos { max-height: 280px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
-<h1>OpenTS telemetry</h1>
-<div id="status">Waiting for the game.</div>
-<main>
-  <section class="wide"><h2>Players</h2><table id="players"></table></section>
-  <section><h2>Credits</h2><div class="legend"></div><div class="plot" data-field="credits"></div></section>
-  <section><h2>Credits harvested</h2><div class="legend"></div><div class="plot" data-field="harvested"></div></section>
-  <section><h2>Income per minute</h2><div class="legend"></div><div class="plot" data-field="income"></div></section>
-  <section><h2>Army value</h2><div class="legend"></div><div class="plot" data-field="army_value"></div></section>
-  <section><h2>Map</h2><div class="legend"></div><div id="map"></div></section>
-  <section><h2>Events</h2><ul id="events"></ul></section>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M2 21V10l6-4v4l6-4v4h8v11zM5 13v3h3v-3zm5 0v3h3v-3zm6 0v8h3v-8z"/></symbol>
+  <symbol id="i-yard" viewBox="0 0 24 24"><path d="M3 21v-7h11v7zM5 3h2v10H5zM5 3h16v2H5zM17 5h1v5h-1zM15 10h5v3h-5zM16 16h5v5h-5z"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M13 1L4 13h6l-2 10 11-14h-7z"/></symbol>
+  <symbol id="i-refinery" viewBox="0 0 24 24"><path d="M2 21V9h7v12zM4 4h3v5H4zM11 21l1-8 4-7 4 7 1 8zM14 13h4l-2-4z"/></symbol>
+  <symbol id="i-silo" viewBox="0 0 24 24"><path d="M3 21V8q4-5 8 0v13zM13 21V8q4-5 8 0v13zM5 11v7h1v-7zm10 0v7h1v-7z"/></symbol>
+  <symbol id="i-radar" viewBox="0 0 24 24"><path d="M4 4q-2 12 10 13l-3-5 5-5-1-1-5 5zM9 17l-3 5h12l-3-4zM17 2a6 6 0 0 1 5 6h-2a4 4 0 0 0-3-4z"/></symbol>
+  <symbol id="i-wall" viewBox="0 0 24 24"><path d="M2 6h9v5H2zm11 0h9v5h-9zM2 13h4v5H2zm6 0h8v5H8zm10 0h4v5h-4z"/></symbol>
+  <symbol id="i-tower" viewBox="0 0 24 24"><path d="M6 22l2-10h8l2 10zM7 6h8v5H7zM15 7h8v2h-8z"/></symbol>
+  <symbol id="i-tech" viewBox="0 0 24 24"><path d="M12 2l8 5v10l-8 5-8-5V7zm0 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></symbol>
+  <symbol id="i-infantry" viewBox="0 0 24 24"><path d="M12 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM8 9h7l6 3v2l-7-2v3l2 7h-3l-2-6-2 6H6l2-8z"/></symbol>
+  <symbol id="i-medic" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></symbol>
+  <symbol id="i-unit" viewBox="0 0 24 24"><path d="M8 7h8l1 2h6v2h-6l-1 2H6zM3 14h18l1 3-3 4H5l-3-4zM6 16v2h2v-2zm5 0v2h2v-2zm5 0v2h2v-2z"/></symbol>
+  <symbol id="i-harvester" viewBox="0 0 24 24"><path d="M8 5h14v9H8zM2 9h5v6H2zM2 16h20v2H2zM5 17a3 3 0 1 1 0 5 3 3 0 0 1 0-5zm12 0a3 3 0 1 1 0 5 3 3 0 0 1 0-5z"/></symbol>
+  <symbol id="i-walker" viewBox="0 0 24 24"><path d="M7 3h10v7H7zM17 5h6v2h-6zM8 11h3l-1 5 1 5H6l1-5zm5 0h3l2 5 1 5h-5l1-5z"/></symbol>
+  <symbol id="i-aircraft" viewBox="0 0 24 24"><path d="M12 1l2 7 9 6v2l-9-2-1 5 3 3H8l3-3-1-5-9 2v-2l9-6z"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8zM18 4q8 8 0 16l-1-2q6-6 0-12z"/></symbol>
+</svg>
+
+<header class="panel">
+  <h1>Tiberian Sun</h1>
+  <div id="place" class="soft"></div>
+  <nav role="tablist" aria-label="View">
+    <button role="tab" data-view="tactical">Tactical</button>
+    <button role="tab" data-view="intel">Intel</button>
+    <button role="tab" data-view="forces">Forces</button>
+    <button role="tab" data-view="database">Database</button>
+  </nav>
+  <div id="link" data-state="lost"><i></i><span>No signal</span></div>
+</header>
+
+<main id="stage" class="panel">
+  <div id="view-tactical" class="view">
+    <canvas id="field" aria-label="Tactical map"></canvas>
+    <div class="tools">
+      <button id="fit" title="Show the whole map (F)">Whole map</button>
+      <button id="home" title="Go to the base (H)">Base</button>
+      <button id="follow" aria-pressed="false" title="Move to each fight (A)">Follow fights</button>
+      <button id="sight" aria-pressed="false" title="Show sight ranges (S)">Sight</button>
+    </div>
+    <div id="card" hidden></div>
+  </div>
+  <div id="view-intel" class="view" hidden>
+    <div class="legend"></div>
+    <div class="charts">
+      <section class="chart"><h2>Credits</h2><div class="plot" data-field="credits"></div></section>
+      <section class="chart"><h2>Income per minute</h2><div class="plot" data-field="income"></div></section>
+      <section class="chart"><h2>Credits harvested</h2><div class="plot" data-field="harvested"></div></section>
+      <section class="chart"><h2>Credits spent</h2><div class="plot" data-field="spent"></div></section>
+      <section class="chart"><h2>Army value</h2><div class="plot" data-field="army_value"></div></section>
+      <section class="chart"><h2>Buildings</h2><div class="plot" data-field="buildings"></div></section>
+    </div>
+    <div class="scroll"><table id="score"></table></div>
+  </div>
+  <div id="view-forces" class="view" hidden>
+    <div class="filters">
+      <select id="owner" aria-label="Owner"></select>
+      <select id="kind" aria-label="Kind"><option value="">All kinds</option><option value="building">Structures</option><option value="infantry">Infantry</option><option value="unit">Vehicles</option><option value="aircraft">Aircraft</option></select>
+      <input id="find" type="search" placeholder="Search name or order" aria-label="Search">
+      <span id="found" class="soft"></span>
+    </div>
+    <table id="objects"></table>
+  </div>
+  <div id="view-database" class="view" hidden>
+    <div class="filters">
+      <select id="typekind" aria-label="Kind"><option value="">All kinds</option><option value="building">Structures</option><option value="infantry">Infantry</option><option value="unit">Vehicles</option><option value="aircraft">Aircraft</option></select>
+      <input id="typefind" type="search" placeholder="Search types" aria-label="Search types">
+      <label><input id="owned" type="checkbox"> On the map only</label>
+    </div>
+    <table id="types"></table>
+  </div>
+  <div id="standby"><b>Standby</b><span id="reason">Waiting for the game.</span></div>
 </main>
+
+<aside id="side" class="panel">
+  <div id="radar"><canvas aria-label="Radar"></canvas></div>
+  <div id="money"><span class="soft" id="income"></span><span id="credits">0</span></div>
+  <div id="commanders"></div>
+  <div class="base">
+    <div id="power"><i></i><b></b></div>
+    <div class="build">
+      <div id="tabs" role="tablist" aria-label="Kind">
+        <button role="tab" data-kind="building" title="Structures"><svg class="icon"><use href="#i-building"/></svg></button>
+        <button role="tab" data-kind="infantry" title="Infantry"><svg class="icon"><use href="#i-infantry"/></svg></button>
+        <button role="tab" data-kind="unit" title="Vehicles"><svg class="icon"><use href="#i-unit"/></svg></button>
+        <button role="tab" data-kind="aircraft" title="Aircraft"><svg class="icon"><use href="#i-aircraft"/></svg></button>
+      </div>
+      <div id="cameos"></div>
+    </div>
+  </div>
+  <div id="supers"></div>
+</aside>
+
+<section id="log" class="panel">
+  <div id="eva"><h2>EVA</h2><span id="line">Standing by.</span><span id="stats" class="soft"></span>
+    <button id="voice" aria-pressed="false" title="Speak messages"><svg class="icon"><use href="#i-voice"/></svg> Voice</button></div>
+  <ul id="events"></ul>
+</section>
+
 <script>
-const $ = s => document.querySelector(s);
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const escape = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const count = n => Math.round(n).toLocaleString('en');
 const clock = frame => { const s = Math.floor(frame / 15); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-let players = [], history = [], match = null, lastEvent = 0, types = {}, terrain = null, scores = {};
+const icon = name => `<svg class="icon"><use href="#i-${name}"/></svg>`;
+const load = path => fetch(path).then(r => { if (!r.ok) throw Error(path); return r.json(); });
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-const active = p => !['Neutral', 'Special'].includes(p.side) && (p.buildings + p.infantry + p.units + p.aircraft > 0 || p.credits_harvested > 0);
-const shown = () => players.filter(active).slice(0, 8);
-const color = id => `var(--s${players.findIndex(p => p.id === id) % 8})`;
-const nameOf = id => players.find(p => p.id === id)?.name ?? `House ${id}`;
+const game = { state: {}, players: [], scores: {}, objects: [], byId: new Map(), types: {}, history: [], match: null, lastEvent: 0, stamp: 0, loading: false };
+const ui = { view: 'tactical', player: null, tab: 'building', picked: null, pickedType: null, follow: false, sight: false, voice: false, moved: false, sort: { objects: ['name', 1], types: ['cost', -1] } };
+const SERIES = Array.from({ length: 8 }, (_, i) => css(`--s${i}`));
 
-function drawPlayers() {
-  const head = ['Player', 'Credits', 'Harvested', 'Income / min', 'Army value', 'Killed value', 'Lost value', 'Idle production', 'Power', 'Buildings', 'Infantry', 'Units', 'Aircraft', 'Building now'];
-  $('#players').innerHTML = `<tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>` + shown().map(p => {
-    const now = p.production.map(x => `${escape(x.name)} ${Math.round(x.progress * 100)}%`).join(', ');
-    const s = scores[p.id];
-    if (!s) return '';
-    const idle = Object.values(s.idle_production_seconds).reduce((a, b) => a + b, 0);
-    const cells = [p.credits, p.credits_harvested, s.income_per_minute, s.value.army, s.killed.total, s.lost.total].map(n => n.toLocaleString('en'));
-    return `<tr><td><span class="key" style="background:${color(p.id)}"></span>${escape(p.name)} (${escape(p.side)})${p.defeated ? ', defeated' : ''}</td>` +
-      [...cells, clock(idle * 15), `${p.power} / ${p.power_drain}`, p.buildings, p.infantry, p.units, p.aircraft, now].map(v => `<td>${v}</td>`).join('') + '</tr>';
-  }).join('');
-  const legend = shown().map(p => `<span><span class="key" style="background:${color(p.id)}"></span>${escape(p.name)}</span>`).join('');
-  document.querySelectorAll('.legend').forEach(e => e.innerHTML = legend);
+const active = p => !['Neutral', 'Special'].includes(p.side) && !p.observer;
+const shown = () => game.players.filter(active).slice(0, 8);
+const focus = () => game.players.find(p => p.id === ui.player);
+const color = id => { const i = shown().findIndex(p => p.id === id); return i < 0 ? '#8d8a7c' : SERIES[i]; };
+const nameOf = id => game.players.find(p => p.id === id)?.name ?? `House ${id}`;
+const typeOf = id => game.types[id] ?? { name: id, max_health: 0, cost: 0, kind: '', category: '', sight: 0 };
+
+// ---- Map geometry ----
+// Cells are diamonds, heights lift them.
+const HW = 12, HH = 6, LIFT = 6, LEVEL = 104, CELL = 256;
+const project = (x, y, z = 0) => [(x - y) * HW, (x + y) * HH - z * LIFT];
+const world = { image: null, x0: 0, y0: 0, w: 1, h: 1, data: null, frame: -1e9 };
+const camera = { x: 0, y: 0, zoom: 1 };
+const LANDS = { c: [74, 63, 41], r: [96, 92, 82], w: [24, 58, 96], k: [92, 80, 62], W: [120, 120, 112], t: [66, 74, 38], b: [112, 98, 62], g: [84, 72, 48], i: [160, 182, 192], R: [100, 92, 84], T: [46, 42, 40], v: [104, 66, 32] };
+const shade = (c, f) => `rgb(${c.map(v => Math.min(255, Math.max(0, v * f | 0))).join()})`;
+
+function diamond(pen, x, y, w = 1, h = 1) {
+  pen.beginPath();
+  pen.moveTo(x, y); pen.lineTo(x + w * HW, y + w * HH); pen.lineTo(x + (w - h) * HW, y + (w + h) * HH); pen.lineTo(x - h * HW, y + h * HH);
+  pen.closePath();
 }
 
+function drawTerrain(map) {
+  const [ox, oy] = map.origin, cells = [];
+  map.land.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== ' ') cells.push([x + ox, y + oy, row[x], parseInt(map.level[y][x], 36)]); });
+  if (!cells.length) return;
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const [x, y, , z] of cells) { const [a, b] = project(x, y, z); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+  x0 -= HW; x1 += HW; y1 += 2 * HH + LIFT;
+  const canvas = document.createElement('canvas');
+  canvas.width = x1 - x0; canvas.height = y1 - y0;
+  const pen = canvas.getContext('2d');
+  pen.translate(-x0, -y0);
+  cells.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+  const levels = new Map(cells.map(c => [c[0] + c[1] * 512, c[3]]));
+  for (const [x, y, land, z] of cells) {
+    const [a, b] = project(x, y, z), base = LANDS[land] ?? LANDS.c;
+    const noise = ((x * 73 ^ y * 151) % 17) / 150, light = .72 + z * .035 + noise;
+    // Cliff faces show below raised cells.
+    const drop = Math.max(0, z - Math.min(levels.get(x + 1 + y * 512) ?? z, levels.get(x + (y + 1) * 512) ?? z)) * LIFT;
+    if (drop) {
+      pen.fillStyle = shade(base, light * .5);
+      pen.beginPath(); pen.moveTo(a - HW, b + HH); pen.lineTo(a, b + 2 * HH); pen.lineTo(a + HW, b + HH); pen.lineTo(a + HW, b + HH + drop); pen.lineTo(a, b + 2 * HH + drop); pen.lineTo(a - HW, b + HH + drop); pen.fill();
+    }
+    pen.fillStyle = pen.strokeStyle = shade(base, light);
+    pen.lineWidth = .8;
+    diamond(pen, a, b); pen.fill(); pen.stroke();
+  }
+  for (const [x, y, value] of map.tiberium) {
+    const z = levels.get(x + y * 512);
+    if (z === undefined) continue;
+    const [a, b] = project(x, y, z);
+    for (let i = 0; i < Math.min(6, 1 + value / 60); i++) {
+      const px = a + ((x * 31 + y * 17 + i * 37) % 13) - 6, py = b + HH + ((x * 13 + y * 29 + i * 23) % 7) - 2, size = 2.4 + (i + x) % 3;
+      pen.fillStyle = i % 2 ? '#3ddc55' : '#8dff7a';
+      pen.beginPath(); pen.moveTo(px, py - size * 1.8); pen.lineTo(px + size * .6, py); pen.lineTo(px, py + 1.4); pen.lineTo(px - size * .6, py); pen.fill();
+    }
+  }
+  const small = document.createElement('canvas');
+  small.width = Math.ceil(canvas.width / 4); small.height = Math.ceil(canvas.height / 4);
+  const smallPen = small.getContext('2d');
+  smallPen.imageSmoothingQuality = 'high';
+  smallPen.drawImage(canvas, 0, 0, small.width, small.height);
+  Object.assign(world, { image: canvas, small, x0, y0, w: canvas.width, h: canvas.height, data: map, levels });
+}
+
+const field = $('#field'), radar = $('#radar canvas');
+function sizeCanvas(canvas) {
+  const ratio = devicePixelRatio || 1, w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  return ratio;
+}
+const fitZoom = () => Math.min(field.clientWidth / world.w, field.clientHeight / world.h);
+function moveCamera(x, y, zoom = camera.zoom) {
+  camera.zoom = Math.min(5, Math.max(fitZoom() * .9, zoom));
+  camera.x = Math.min(world.x0 + world.w, Math.max(world.x0, x));
+  camera.y = Math.min(world.y0 + world.h, Math.max(world.y0, y));
+}
+const showAll = () => moveCamera(world.x0 + world.w / 2, world.y0 + world.h / 2, fitZoom());
+function showCell([x, y], zoom = Math.max(1.6, camera.zoom)) { moveCamera(...project(x + .5, y + .5, world.levels?.get(x + y * 512) ?? 0), zoom); }
+function showBase() {
+  const own = game.objects.filter(o => o.house === ui.player), yard = own.find(o => /CNST|MCV/.test(o.type)) ?? own.find(o => o.kind === 'building') ?? own[0];
+  if (yard) showCell(yard.cell, 1.8); else showAll();
+}
+const toScreen = (x, y) => [(x - camera.x) * camera.zoom + field.clientWidth / 2, (y - camera.y) * camera.zoom + field.clientHeight / 2];
+const toWorld = (x, y) => [(x - field.clientWidth / 2) / camera.zoom + camera.x, (y - field.clientHeight / 2) / camera.zoom + camera.y];
+
+// Glide between two server updates.
+function placeOf(o) {
+  const t = Math.min(1, (performance.now() - game.stamp) / 220), p = o.position, q = o.from ?? p;
+  return project(...[0, 1].map(i => (q[i] + (p[i] - q[i]) * t) / CELL), (q[2] + (p[2] - q[2]) * t) / LEVEL);
+}
+function middleOf(o) {
+  if (o.kind !== 'building') return placeOf(o);
+  const [w, h] = typeOf(o.type).size ?? [1, 1];
+  return project(o.cell[0] + w / 2, o.cell[1] + h / 2, o.position[2] / LEVEL);
+}
+
+function riseOf(o) {
+  const t = typeOf(o.type), [w, h] = t.size ?? [1, 1], tall = t.category === 'defense' ? (w * h > 1 ? 9 : 7) : 6 + Math.min(w, h) * 4;
+  return o.mission === 'construction' ? tall * .4 : tall;
+}
+// Screen box as center, half sizes.
+function boxOf(o, grow = 1) {
+  const [x, y] = middleOf(o);
+  if (o.kind !== 'building') { const r = (o.kind === 'infantry' ? 6 : 10) * grow; return [x, y, r, r * .8]; }
+  const [w, h] = typeOf(o.type).size ?? [1, 1], rise = riseOf(o);
+  return [x, y - rise / 2, (w + h) / 2 * HW + 2, (w + h) / 2 * HH + rise / 2 + 2];
+}
+
+const pings = [];
+function drawBuilding(pen, o, tint) {
+  const t = typeOf(o.type), [w, h] = t.size ?? [1, 1], [x, y] = project(o.cell[0], o.cell[1], o.position[2] / LEVEL);
+  const rise = riseOf(o);
+  const left = [x - h * HW, y + h * HH], right = [x + w * HW, y + w * HH], front = [x + (w - h) * HW, y + (w + h) * HH];
+  const face = (a, b, f) => { pen.fillStyle = `color-mix(in srgb, ${tint} ${f}%, #15130f)`; pen.beginPath(); pen.moveTo(...a); pen.lineTo(...b); pen.lineTo(b[0], b[1] - rise); pen.lineTo(a[0], a[1] - rise); pen.fill(); };
+  face(left, front, 38); face(front, right, 24);
+  pen.fillStyle = `color-mix(in srgb, ${tint} 62%, #2b2820)`;
+  diamond(pen, x, y - rise, w, h); pen.fill();
+  pen.strokeStyle = `color-mix(in srgb, ${tint} 85%, #fff)`; pen.lineWidth = .7; pen.stroke();
+  if (w * h > 1) { pen.save(); pen.translate(x + (w - h) * HW / 2, y + (w + h) * HH / 2 - rise); drawGlyph(pen, symbolFor(o.type, t), Math.min(w, h) * 9); pen.restore(); }
+}
+
+const glyphs = {};
+function drawGlyph(pen, name, size) {
+  glyphs[name] ??= new Path2D($(`#i-${name} path`).getAttribute('d'));
+  pen.scale(size / 24, size / 24 * .8); pen.translate(-12, -12);
+  pen.fillStyle = '#0d0b08cc'; pen.fill(glyphs[name], 'evenodd');
+}
+
+function drawMobile(pen, o, tint, now) {
+  const [x, y] = placeOf(o), size = o.kind === 'infantry' ? 2.4 : 5;
+  if (o.kind === 'aircraft') { pen.fillStyle = '#0006'; pen.beginPath(); pen.ellipse(x, y + 8, 5, 2.4, 0, 0, 7); pen.fill(); }
+  pen.fillStyle = tint; pen.strokeStyle = '#0b0a07'; pen.lineWidth = 1;
+  pen.beginPath();
+  if (o.kind === 'infantry') pen.ellipse(x, y, size, size, 0, 0, 7);
+  else {
+    const a = o.heading ?? 0, at = (turn, r) => pen.lineTo(x + Math.cos(a + turn) * r, y + Math.sin(a + turn) * r * .62);
+    if (o.kind === 'aircraft') { at(0, 8); at(2.4, 7); at(Math.PI, 3); at(-2.4, 7); } else { at(0, 7.5); at(.8, 5.5); at(2.4, 5.5); at(-2.4, 5.5); at(-.8, 5.5); }
+    pen.closePath();
+  }
+  pen.fill(); pen.stroke();
+  if (o.rank !== 'rookie') { pen.fillStyle = '#ffe27a'; pen.fillRect(x + size, y + size - 1, 2, 2); if (o.rank === 'elite') pen.fillRect(x + size + 3, y + size - 1, 2, 2); }
+}
+
+function drawHealth(pen, o, grow) {
+  const max = typeOf(o.type).max_health || 1, part = Math.min(1, o.health / max), [x, y, rx, ry] = boxOf(o, grow);
+  const size = Math.min(rx, 26), top = y - ry - 4;
+  pen.fillStyle = '#000c'; pen.fillRect(x - size, top, size * 2, 3);
+  pen.fillStyle = part > .5 ? '#35d07f' : part > .25 ? '#f2b12e' : '#ff5a4a';
+  pen.fillRect(x - size + .5, top + .5, (size * 2 - 1) * part, 2);
+}
+
+function drawField(now) {
+  const ratio = sizeCanvas(field), pen = field.getContext('2d');
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.fillStyle = '#050604'; pen.fillRect(0, 0, field.width, field.height);
+  if (!world.image) return;
+  const z = camera.zoom * ratio;
+  pen.setTransform(z, 0, 0, z, field.width / 2 - camera.x * z, field.height / 2 - camera.y * z);
+  pen.imageSmoothingEnabled = camera.zoom < 2;
+  // Draw only the visible terrain.
+  const [tx, ty] = toWorld(0, 0), [ux, uy] = toWorld(field.clientWidth, field.clientHeight);
+  const sx = Math.max(0, Math.floor(tx - world.x0)), sy = Math.max(0, Math.floor(ty - world.y0));
+  const sw = Math.min(world.w, Math.ceil(ux - world.x0) + 1) - sx, sh = Math.min(world.h, Math.ceil(uy - world.y0) + 1) - sy;
+  if (sw > 0 && sh > 0) pen.drawImage(camera.zoom < .5 ? world.small : world.image, ...(camera.zoom < .5 ? [sx / 4, sy / 4, sw / 4, sh / 4] : [sx, sy, sw, sh]), world.x0 + sx, world.y0 + sy, sw, sh);
+
+  const layer = o => o.kind === 'aircraft' ? 1e6 : 0, depth = o => o.cell[0] + o.cell[1] + layer(o);
+  const [ax, ay] = toWorld(-60, -60), [bx, by] = toWorld(field.clientWidth + 60, field.clientHeight + 60);
+  const visible = game.objects.filter(o => { const [x, y] = middleOf(o); return x > ax && x < bx && y > ay && y < by; }).sort((a, b) => depth(a) - depth(b));
+  const isPicked = o => o.id === ui.picked || o.house === ui.player && o.type === ui.pickedType;
+  // Small maps need bigger unit marks.
+  const grow = Math.max(1, 1.2 / camera.zoom);
+  if (ui.sight) {
+    pen.strokeStyle = color(ui.player); pen.globalAlpha = .35; pen.lineWidth = 1 / camera.zoom;
+    for (const o of visible) if (o.house === ui.player) { const [x, y] = middleOf(o), r = typeOf(o.type).sight; pen.beginPath(); pen.ellipse(x, y, r * HW * 1.414, r * HH * 1.414, 0, 0, 7); pen.stroke(); }
+    pen.globalAlpha = 1;
+  }
+  for (const o of visible) {
+    const tint = color(o.house);
+    if (o.kind === 'building') drawBuilding(pen, o, tint);
+    else { const [x, y] = placeOf(o); pen.save(); pen.translate(x, y); pen.scale(grow, grow); pen.translate(-x, -y); drawMobile(pen, o, tint, now); pen.restore(); }
+  }
+  for (const o of visible) {
+    const target = o.target && game.byId.get(o.target);
+    if (!target || !active(game.players.find(p => p.id === o.house) ?? { side: 'Neutral' })) continue;
+    pen.strokeStyle = color(o.house); pen.globalAlpha = o.mission === 'attack' || isPicked(o) ? .9 : .35; pen.lineWidth = 1.2 / Math.min(1, camera.zoom);
+    pen.setLineDash([5, 4]); pen.lineDashOffset = -now / 40;
+    pen.beginPath(); pen.moveTo(...middleOf(o)); pen.lineTo(...middleOf(target)); pen.stroke();
+    pen.setLineDash([]); pen.globalAlpha = 1;
+  }
+  for (const o of visible) {
+    const picked = isPicked(o), hurt = o.health < typeOf(o.type).max_health && active(game.players.find(p => p.id === o.house) ?? { side: 'Neutral' });
+    if (picked || hurt && camera.zoom > 1) drawHealth(pen, o, grow);
+    if (!picked) continue;
+    const [x, y, rx, ry] = boxOf(o, grow), leg = Math.min(6, ry * .6);
+    pen.strokeStyle = '#fff'; pen.lineWidth = 1.2;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pen.beginPath(); pen.moveTo(x + sx * rx, y + sy * (ry - leg)); pen.lineTo(x + sx * rx, y + sy * ry); pen.lineTo(x + sx * (rx - leg), y + sy * ry); pen.stroke(); }
+  }
+  for (const p of pings) {
+    const age = (now - p.born) / 4000, [x, y] = project(p.cell[0] + .5, p.cell[1] + .5, world.levels.get(p.cell[0] + p.cell[1] * 512) ?? 0);
+    pen.strokeStyle = p.tint; pen.globalAlpha = 1 - age; pen.lineWidth = 2 / camera.zoom;
+    const r = (6 + age * 36) / Math.min(1, camera.zoom);
+    pen.beginPath(); pen.ellipse(x, y, r, r * .6, 0, 0, 7); pen.stroke(); pen.globalAlpha = 1;
+  }
+}
+
+function radarScale() {
+  const k = Math.min(radar.clientWidth / world.w, radar.clientHeight / world.h);
+  return { k, dx: (radar.clientWidth - world.w * k) / 2, dy: (radar.clientHeight - world.h * k) / 2 };
+}
+function drawRadar(now) {
+  const ratio = sizeCanvas(radar), pen = radar.getContext('2d');
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  pen.clearRect(0, 0, radar.clientWidth, radar.clientHeight);
+  if (!world.image) return;
+  const { k, dx, dy } = radarScale(), at = (x, y) => [dx + (x - world.x0) * k, dy + (y - world.y0) * k];
+  pen.globalAlpha = .75; pen.drawImage(world.small, dx, dy, world.w * k, world.h * k); pen.globalAlpha = 1;
+  for (const o of [...game.objects].sort((a, b) => (color(a.house) !== '#8d8a7c') - (color(b.house) !== '#8d8a7c'))) {
+    const [x, y] = at(...middleOf(o)), s = o.kind === 'building' ? 3.4 : 2.4;
+    pen.fillStyle = color(o.house); pen.fillRect(x - s / 2, y - s / 2, s, s);
+  }
+  for (const p of pings) {
+    const age = (now - p.born) / 4000, [x, y] = at(...project(...p.cell, world.levels.get(p.cell[0] + p.cell[1] * 512) ?? 0));
+    pen.strokeStyle = p.tint; pen.globalAlpha = 1 - age; pen.lineWidth = 1.5;
+    pen.beginPath(); pen.arc(x, y, 3 + (1 - age) * 14, 0, 7); pen.stroke(); pen.globalAlpha = 1;
+  }
+  const [ax, ay] = at(...toWorld(0, 0)), [bx, by] = at(...toWorld(field.clientWidth, field.clientHeight));
+  if (ui.view === 'tactical') { pen.strokeStyle = css('--main'); pen.lineWidth = 1; pen.strokeRect(ax, ay, bx - ax, by - ay); }
+}
+
+let radarTime = 0;
+function animate(now) {
+  while (pings.length && now - pings[0].born > 4000) pings.shift();
+  if (ui.view === 'tactical') drawField(now);
+  if (now - radarTime > 66) { radarTime = now; drawRadar(now); }
+  requestAnimationFrame(animate);
+}
+
+// ---- Sidebar ----
+function symbolFor(id, t) {
+  const n = t.name.toLowerCase();
+  if (t.kind === 'infantry') return /medic|engineer/.test(n) ? 'medic' : 'infantry';
+  if (t.kind === 'aircraft') return 'aircraft';
+  if (t.kind === 'unit') return /harvest|weed|construction/.test(n) ? 'harvester' : /titan|wolverine|mammoth|jugger|reaper/.test(n) ? 'walker' : 'unit';
+  if (/construction yard/.test(n)) return 'yard';
+  if (t.power > 0 || /power/.test(n)) return 'power';
+  if (/refinery|waste/.test(n)) return 'refinery';
+  if (/silo/.test(n) && t.category === 'economy') return 'silo';
+  if (/wall|gate|pavement|fence/.test(n)) return 'wall';
+  if (/radar|uplink/.test(n)) return 'radar';
+  if (t.category === 'defense' || /sam|tower|cannon|laser|obelisk/.test(n)) return 'tower';
+  if (/barracks|hand of nod/.test(n)) return 'infantry';
+  if (/war factory/.test(n)) return 'unit';
+  if (/helipad/.test(n)) return 'aircraft';
+  if (/tech|temple|upgrade/.test(n)) return 'tech';
+  return 'building';
+}
+
+function drawSidebar() {
+  const p = focus();
+  if (!p) return;
+  if (p.side === 'GDI' || p.side === 'Nod') document.documentElement.dataset.side = p.side;
+  setHtml('#commanders', shown().map(q => `<button data-player="${q.id}" aria-pressed="${q.id === ui.player}" class="${q.defeated ? 'out' : ''}" title="${escape(q.name)}, ${escape(q.side)}${q.defeated ? ', defeated' : ''}"><span class="key" style="background:${color(q.id)}"></span><span>${escape(q.name)}</span></button>`).join(''));
+  $('#credits').textContent = count(p.credits);
+  $('#income').textContent = `+${count(game.scores[p.id]?.income_per_minute ?? 0)} / min`;
+
+  const top = Math.max(p.power, p.power_drain, 1) * 1.1, low = p.power_drain > p.power;
+  $('#power').title = `Power ${p.power}, used ${p.power_drain}`;
+  $('#power i').style.cssText = `height:calc(${p.power / top * 100}% - 4px);background:var(--${low ? 'bad' : p.power_drain > p.power * .85 ? 'warn' : 'good'})`;
+  $('#power b').style.bottom = `${p.power_drain / top * 100}%`;
+
+  const busy = new Set(p.production.map(x => x.kind));
+  $$('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.kind === ui.tab); b.classList.toggle('busy', busy.has(b.dataset.kind)); });
+  const owned = {};
+  for (const o of game.objects) if (o.house === p.id && o.kind === ui.tab) owned[o.type] = (owned[o.type] ?? 0) + 1;
+  const making = Object.fromEntries(p.production.filter(x => x.kind === ui.tab).map(x => [x.type, x]));
+  const list = [...new Set([...Object.keys(making), ...Object.keys(owned).sort((a, b) => typeOf(b).cost - typeOf(a).cost)])];
+  setHtml('#cameos', list.map(id => {
+    const t = typeOf(id), m = making[id], done = m && Math.round(m.progress * 100);
+    const work = m ? `<s style="--p:${done}">${m.paused ? 'HOLD' : done >= 100 ? 'READY' : done + '%'}</s>` : '';
+    return `<button class="cameo" data-type="${escape(id)}" aria-pressed="${ui.pickedType === id}" title="${escape(t.name)}, ${count(t.cost)} credits${m?.queued ? `, ${m.queued} queued` : ''}">${icon(symbolFor(id, t))}${work}${owned[id] ? `<u>${owned[id]}</u>` : ''}<em>${escape(t.name)}</em></button>`;
+  }).join('') || '<span class="soft" style="grid-column:1/-1;padding:6px">None on the field.</span>');
+  setHtml('#supers', p.superweapons.map(s => `<div><span>${escape(s.name)}</span><span class="${s.ready ? 'ready' : ''}">${s.ready ? 'READY' : s.paused ? 'HOLD' : clock(s.frames_left)}</span></div>`).join(''));
+}
+
+// Skip equal markup so clicks land.
+const written = {};
+function setHtml(target, html) { if (written[target] !== html) { written[target] = html; $(target).innerHTML = html; } }
+
+function drawCard() {
+  const o = game.byId.get(ui.picked), card = $('#card');
+  if (ui.picked && !o) ui.picked = null;
+  card.hidden = !o;
+  if (!o) return;
+  const t = typeOf(o.type), part = Math.min(1, o.health / (t.max_health || 1)), target = o.target && game.byId.get(o.target);
+  const cargo = o.cargo_value === undefined ? [] : [['Cargo', count(o.cargo_value)]];
+  const rows = [['Owner', nameOf(o.house)], ['Order', o.mission.replaceAll('_', ' ')], ['Health', `${o.health} / ${t.max_health}`], ['Rank', o.rank], ...(o.ammo >= 0 ? [['Ammo', o.ammo]] : []), ...cargo,
+    ...(target ? [['Target', typeOf(target.type).name]] : []), ...(o.repairing ? [['Repair', 'in progress']] : []), ['Cost', count(t.cost)], ['Role', t.category], ['Sight', `${t.sight} cells`],
+    ...(t.power || t.power_drain ? [['Power', t.power ? `+${t.power}` : `−${t.power_drain}`]] : []), ['Cell', o.cell.join(', ')], ['Id', o.id]];
+  setHtml('#card', `<button data-close title="Close (Esc)">×</button><strong><span class="key" style="background:${color(o.house)}"></span>${escape(t.name)}</strong>
+    <div class="bar"><i style="width:${part * 100}%;background:var(--${part > .5 ? 'good' : part > .25 ? 'warn' : 'bad'})"></i></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${escape(b)}</dd>`).join('')}</dl>`);
+}
+
+// ---- Intel ----
 function niceStep(max) {
   const base = 10 ** Math.floor(Math.log10(max / 4 || 1));
   return Math.max(1, [1, 2, 5, 10].map(k => k * base).find(s => s * 4 >= max));
 }
 
 function drawChart(box) {
-  const W = 520, H = 200, L = 48, R = 10, T = 8, B = 22, field = box.dataset.field;
-  const ids = shown().map(p => p.id);
-  if (history.length < 2) { box.innerHTML = '<p style="color:var(--soft)">Collecting data.</p>'; return; }
-  const values = history.map(h => Object.fromEntries(h.players.map(p => [p.id, p[field]])));
-  const max = Math.max(1, ...values.flatMap(v => ids.map(id => v[id] ?? 0)));
-  const step = niceStep(max), top = Math.ceil(max / step) * step;
-  const first = history[0].frame, span = history.at(-1).frame - first || 1;
+  const W = 520, H = 200, L = 46, R = 12, T = 8, B = 22, field = box.dataset.field, ids = shown().map(p => p.id), past = game.history;
+  if (past.length < 2) { box.innerHTML = '<p class="soft">Collecting data.</p>'; return; }
+  const values = past.map(h => Object.fromEntries(h.players.map(p => [p.id, p[field]])));
+  const max = Math.max(1, ...values.flatMap(v => ids.map(id => v[id] ?? 0))), step = niceStep(max), top = Math.ceil(max / step) * step;
+  const first = past[0].frame, span = past.at(-1).frame - first || 1;
   const x = f => L + (f - first) / span * (W - L - R), y = v => H - B - v / top * (H - T - B);
   let out = '';
   for (let v = 0; v <= top; v += step)
-    out += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(${v ? '--grid' : '--axis'})"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${top >= 10000 ? v / 1000 + 'K' : v.toLocaleString('en')}</text>`;
-  for (const t of [0, .5, 1])
-    out += `<text x="${x(first + span * t)}" y="${H - 5}" text-anchor="${['start', 'middle', 'end'][t * 2]}">${clock(first + span * t)}</text>`;
+    out += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(${v ? '--grid' : '--line'})"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${top >= 10000 ? v / 1000 + (v ? 'K' : '') : count(v)}</text>`;
+  for (const t of [0, .5, 1]) out += `<text x="${x(first + span * t)}" y="${H - 5}" text-anchor="${['start', 'middle', 'end'][t * 2]}">${clock(first + span * t)}</text>`;
   for (const id of ids) {
-    const points = history.map((h, i) => values[i][id] === undefined ? '' : `${x(h.frame).toFixed(1)},${y(values[i][id]).toFixed(1)}`).join(' ');
-    out += `<polyline points="${points}" fill="none" stroke="${color(id)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const points = past.map((h, i) => values[i][id] === undefined ? '' : `${x(h.frame).toFixed(1)},${y(values[i][id]).toFixed(1)}`).join(' ');
+    out += `<polyline points="${points}" fill="none" stroke="${color(id)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(past.at(-1).frame)}" cy="${y(values.at(-1)[id] ?? 0)}" r="4" fill="${color(id)}" stroke="var(--panel)" stroke-width="2"/>`;
   }
   if (!box.firstElementChild?.matches('svg')) box.innerHTML = `<svg viewBox="0 0 ${W} ${H}"></svg><div class="tip"></div>`;
   const [svg, tip] = box.children;
-  svg.innerHTML = out + `<line class="cross" y1="${T}" y2="${H - B}" stroke="var(--axis)" visibility="hidden"/>`;
+  svg.innerHTML = out + `<line class="cross" y1="${T}" y2="${H - B}" stroke="var(--dim)" visibility="hidden"/>`;
   svg.onpointermove = e => {
     const r = svg.getBoundingClientRect(), f = first + ((e.clientX - r.left) / r.width * W - L) / (W - L - R) * span;
-    const i = history.reduce((best, h, k) => Math.abs(h.frame - f) < Math.abs(history[best].frame - f) ? k : best, 0);
-    const at = x(history[i].frame), line = svg.querySelector('.cross');
+    const i = past.reduce((best, h, k) => Math.abs(h.frame - f) < Math.abs(past[best].frame - f) ? k : best, 0), at = x(past[i].frame), line = svg.querySelector('.cross');
     line.setAttribute('x1', at); line.setAttribute('x2', at); line.setAttribute('visibility', 'visible');
-    tip.innerHTML = clock(history[i].frame) + ids.map(id => `<br><span class="key" style="background:${color(id)}"></span>${escape(nameOf(id))}: ${(values[i][id] ?? 0).toLocaleString('en')}`).join('');
+    tip.innerHTML = clock(past[i].frame) + ids.map(id => `<br><span class="key" style="background:${color(id)}"></span>${escape(nameOf(id))}: ${count(values[i][id] ?? 0)}`).join('');
     tip.style.display = 'block';
     tip.style.left = at < W / 2 ? `${at / W * 100 + 2}%` : 'auto';
     tip.style.right = at < W / 2 ? 'auto' : `${100 - at / W * 100 + 2}%`;
@@ -105,70 +573,274 @@ function drawChart(box) {
   svg.onpointerleave = () => { tip.style.display = 'none'; svg.querySelector('.cross').setAttribute('visibility', 'hidden'); };
 }
 
-// The game draws cells as diamonds.
-function drawTerrain(map) {
-  const [ox, oy] = map.origin, cells = [];
-  map.land.forEach((row, y) => [...row].forEach((c, x) => c !== ' ' && cells.push([x + ox - y - oy, (x + ox + y + oy) / 2, c])));
-  if (!cells.length) return null;
-  const x0 = cells.reduce((a, c) => Math.min(a, c[0]), 1e9), x1 = cells.reduce((a, c) => Math.max(a, c[0]), -1e9);
-  const y0 = cells.reduce((a, c) => Math.min(a, c[1]), 1e9), y1 = cells.reduce((a, c) => Math.max(a, c[1]), -1e9);
-  const canvas = document.createElement('canvas');
-  const w = canvas.width = x1 - x0 + 2, h = canvas.height = Math.ceil(y1 - y0) + 1, pen = canvas.getContext('2d');
-  const shades = { c: '#8886', r: '#aaa8', w: '#5b8fc088', k: '#6668', W: '#999c', t: '#3c9a40aa', b: '#b9a46c88', g: '#7778', i: '#b8d4e088', R: '#8888', T: '#4448', v: '#b0803099' };
-  for (const [x, y, c] of cells) { pen.fillStyle = shades[c]; pen.fillRect(x - x0, Math.floor(y - y0), 2, 1); }
-  return { x0, y0, w, h, url: canvas.toDataURL() };
+function drawIntel() {
+  const list = shown();
+  setHtml('#view-intel .legend', list.map(p => `<span><span class="key" style="background:${color(p.id)}"></span>${escape(p.name)} (${escape(p.side)})</span>`).join(''));
+  $$('.plot').forEach(drawChart);
+  const groups = ['army', 'economy', 'technology', 'defense'], s = p => game.scores[p.id];
+  const row = (name, get) => `<tr><td>${name}</td>${list.map(p => `<td>${s(p) ? get(p, s(p)) : ''}</td>`).join('')}</tr>`;
+  const values = (title, key) => row(`<b>${title}, total</b>`, (p, q) => `<b>${count(q[key].total)}</b>`) + groups.map(g => row(`<span class="soft">&emsp;${g}</span>`, (p, q) => count(q[key][g]))).join('');
+  setHtml('#score', `<thead><tr><th>Score</th>${list.map(p => `<th><span class="key" style="background:${color(p.id)}"></span>${escape(p.name)}</th>`).join('')}</tr></thead><tbody>`
+    + row('Credits', p => count(p.credits)) + row('Credits harvested', p => count(p.credits_harvested)) + row('Credits spent', p => count(p.credits_spent)) + row('Income per minute', (p, q) => count(q.income_per_minute))
+    + row('Tiberium storage', p => count(p.storage_capacity)) + row('Power, made / used', p => `${p.power} / ${p.power_drain}`)
+    + values('Value owned', 'value') + values('Value killed', 'killed') + values('Value lost', 'lost')
+    + row('Units killed / lost', p => `${p.units_killed} / ${p.units_lost}`) + row('Buildings killed / lost', p => `${p.buildings_killed} / ${p.buildings_lost}`) + row('Points', p => count(p.points))
+    + ['building', 'infantry', 'unit', 'aircraft'].map(k => row(`Idle time, ${k} production`, (p, q) => clock(q.idle_production_seconds[k] * 15))).join('')
+    + row('Allies', p => p.allies.filter(a => list.some(q => q.id === a && a !== p.id)).map(a => escape(nameOf(a))).join(', ') || 'none') + '</tbody>');
 }
 
-function drawMap(objects) {
-  if (!terrain) return;
-  const { x0, y0, w, h, url } = terrain, r = Math.max(w, h) / 110;
-  const ids = new Set(shown().map(p => p.id));
-  $('#map').innerHTML = `<svg viewBox="${x0} ${y0} ${w} ${h}" style="max-height:340px"><image href="${url}" x="${x0}" y="${y0}" width="${w}" height="${h}"/>` + objects.filter(o => ids.has(o.house)).map(o => {
-    const x = o.cell[0] - o.cell[1], y = (o.cell[0] + o.cell[1]) / 2, type = types[o.type] ?? { name: o.type };
-    const tip = `<title>${escape(type.name)}, ${escape(nameOf(o.house))}, ${o.health}/${type.max_health}, ${o.mission}</title>`;
-    const look = `fill="${color(o.house)}" stroke="var(--surface)" stroke-width="${r / 4}"`;
-    return o.kind === 'building' ? `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" ${look}>${tip}</rect>` : `<circle cx="${x}" cy="${y}" r="${r}" ${look}>${tip}</circle>`;
-  }).join('') + '</svg>';
+// ---- Tables ----
+function drawTable(name, columns, rows, limit = 400) {
+  const [by, way] = ui.sort[name], column = columns.find(c => c.key === by) ?? columns[0];
+  rows.sort((a, b) => { const x = column.value(a), y = column.value(b); return (typeof x === 'number' ? x - y : String(x).localeCompare(y)) * way; });
+  const head = columns.map(c => `<th class="${c.text ? 'text' : ''}" aria-sort="${c === column ? way > 0 ? 'ascending' : 'descending' : 'none'}"><button data-sort="${name}:${c.key}">${c.title}${c === column ? way > 0 ? ' ▲' : ' ▼' : ''}</button></th>`).join('');
+  setHtml('#' + name, `<thead><tr>${head}</tr></thead><tbody>${rows.slice(0, limit).map(r => `<tr${r.id ? ` data-id="${r.id}"` : ''}>${columns.map(c => `<td class="${c.text ? 'text' : ''}">${c.show ? c.show(r) : typeof c.value(r) === 'number' ? count(c.value(r)) : escape(c.value(r))}</td>`).join('')}</tr>`).join('')}</tbody>`);
 }
 
-function addEvents(events) {
+function drawForces() {
+  setHtml('#owner', `<option value="">All players</option>` + game.players.map(p => `<option value="${p.id}">${escape(p.name)}</option>`).join(''));
+  if (ui.owner !== undefined) $('#owner').value = ui.owner;
+  const owner = $('#owner').value, kind = $('#kind').value, find = $('#find').value.toLowerCase();
+  const rows = game.objects.filter(o => (owner === '' ? color(o.house) !== '#8d8a7c' : o.house === +owner) && (!kind || o.kind === kind) && (!find || `${typeOf(o.type).name} ${o.type} ${o.mission}`.toLowerCase().includes(find)));
+  $('#found').textContent = `${rows.length} objects${rows.length > 400 ? ', first 400 shown' : ''}`;
+  drawTable('objects', [
+    { key: 'name', title: 'Name', text: 1, value: o => typeOf(o.type).name },
+    { key: 'owner', title: 'Owner', text: 1, value: o => nameOf(o.house), show: o => `<span class="key" style="background:${color(o.house)}"></span>${escape(nameOf(o.house))}` },
+    { key: 'mission', title: 'Order', text: 1, value: o => o.mission.replaceAll('_', ' ') },
+    { key: 'target', title: 'Target', text: 1, value: o => game.byId.has(o.target) ? typeOf(game.byId.get(o.target).type).name : '' },
+    { key: 'health', title: 'Health', value: o => Math.round(o.health / (typeOf(o.type).max_health || 1) * 100), show: o => `${o.health} / ${typeOf(o.type).max_health}` },
+    { key: 'rank', title: 'Rank', text: 1, value: o => o.rank },
+    { key: 'cost', title: 'Cost', value: o => typeOf(o.type).cost },
+    { key: 'cell', title: 'Cell', value: o => o.cell[0] * 512 + o.cell[1], show: o => o.cell.join(', ') },
+  ], rows);
+}
+
+function drawDatabase() {
+  const kind = $('#typekind').value, find = $('#typefind').value.toLowerCase(), list = shown(), owned = {};
+  for (const o of game.objects) { const c = owned[o.type] ??= {}; c[o.house] = (c[o.house] ?? 0) + 1; }
+  const rows = Object.entries(game.types).map(([key, t]) => ({ key, ...t })).filter(t => (!kind || t.kind === kind) && (!find || `${t.name} ${t.key}`.toLowerCase().includes(find)) && (!$('#owned').checked || owned[t.key]));
+  const number = (key, title) => ({ key, title, value: t => t[key] ?? 0 });
+  drawTable('types', [
+    { key: 'name', title: 'Name', text: 1, value: t => t.name, show: t => `${icon(symbolFor(t.key, t))} ${escape(t.name)} <span class="soft">${escape(t.key)}</span>` },
+    { key: 'kind', title: 'Kind', text: 1, value: t => t.kind }, { key: 'category', title: 'Role', text: 1, value: t => t.category },
+    number('cost', 'Cost'), number('max_health', 'Health'), number('sight', 'Sight'), number('tech_level', 'Tech'), { key: 'power', title: 'Power', value: t => (t.power ?? 0) - (t.power_drain ?? 0), show: t => (t.power ?? 0) - (t.power_drain ?? 0) || '' },
+    ...list.map(p => ({ key: 'p' + p.id, title: `<span class="key" style="background:${color(p.id)}"></span>${escape(p.name)}`, value: t => owned[t.key]?.[p.id] ?? 0, show: t => owned[t.key]?.[p.id] ?? '' })),
+  ], rows);
+}
+
+// ---- Events and voice ----
+function say(text, bad = false) {
+  $('#line').textContent = text;
+  $('#line').className = bad ? 'lossy' : '';
+  if (!ui.voice || !window.speechSynthesis || speechSynthesis.pending) return;
+  const speech = new SpeechSynthesisUtterance(text), voices = speechSynthesis.getVoices();
+  speech.voice = voices.find(v => v.lang.startsWith('en') && /female|zira|samantha|aria|jenny/i.test(v.name)) ?? voices.find(v => v.lang.startsWith('en')) ?? null;
+  speech.lang = 'en-US'; speech.rate = 1.02; speech.pitch = .9;
+  speechSynthesis.speak(speech);
+}
+
+function reportEvent(e) {
+  const mine = e.house === ui.player, unit = e.kind === 'building' ? 'Structure' : 'Unit';
+  if (e.event === 'defeated') say(`${nameOf(e.house)} defeated.`, mine);
+  else if (e.event === 'destroyed' && mine) say(`${unit} lost.`, true);
+  else if (e.event === 'destroyed' && e.by === ui.player) say(`Enemy ${unit.toLowerCase()} destroyed.`);
+  else if (e.event === 'sold' && mine) say('Structure sold.');
+  else if (e.event === 'owner_changed' && mine) say(`${unit} captured.`);
+  else if (e.event === 'owner_changed' && e.from === ui.player) say(`${unit} captured by the enemy.`, true);
+  else if (e.event === 'created' && mine) say(e.kind === 'building' ? 'Construction started.' : 'Unit ready.');
+}
+
+function addEvents(events, fresh) {
   const words = { created: 'got', removed: 'no longer has', destroyed: 'lost', sold: 'sold', owner_changed: 'took over', defeated: 'is defeated' };
   for (const e of events) {
-    lastEvent = e.seq;
+    game.lastEvent = e.seq;
     const item = document.createElement('li');
-    item.innerHTML = `<time>${clock(e.frame)}</time><span class="key" style="background:${color(e.house)}"></span>${escape(nameOf(e.house))} ${words[e.event]} ${escape(e.name ?? '')}${'by' in e ? ' to ' + escape(nameOf(e.by)) : ''}`;
+    item.innerHTML = `<button${e.cell ? ` data-cell="${e.cell}"` : ''}><time>${clock(e.frame)}</time><span class="key" style="background:${color(e.house)}"></span>${escape(nameOf(e.house))} <span class="${['destroyed', 'defeated'].includes(e.event) ? 'lossy' : 'soft'}">${words[e.event] ?? escape(e.event)}</span> ${escape(e.name ?? '')}${'by' in e ? ` <span class="soft">to</span> ${escape(nameOf(e.by))}` : ''}</button>`;
     $('#events').prepend(item);
+    if (fresh) continue;
+    reportEvent(e);
+    if (e.event === 'destroyed' && e.cell) {
+      pings.push({ cell: e.cell, born: performance.now(), tint: '#ff5a4a' });
+      if (ui.follow) showCell(e.cell);
+    }
   }
-  while ($('#events').children.length > 200) $('#events').lastChild.remove();
+  while ($('#events').children.length > 300) $('#events').lastChild.remove();
 }
 
-const load = path => fetch(path).then(r => r.json());
-async function refresh() {
-  if (!players.length) return;
-  types = await load('/types');
-  terrain = drawTerrain(await load('/map'));
-  history = await load('/history');
-  document.querySelectorAll('.plot').forEach(drawChart);
-  drawMap(await load('/objects'));
-  addEvents(await load(`/events?since=${lastEvent}`));
+let wasLow = false, wasReady = new Set();
+function watchBase() {
+  const p = focus(), low = p.power_drain > p.power, ready = new Set(p.superweapons.filter(s => s.ready).map(s => s.name));
+  if (low && !wasLow) say('Low power.', true);
+  for (const name of ready) if (!wasReady.has(name)) say(`${name} ready.`);
+  wasLow = low; wasReady = ready;
 }
 
-const stream = new EventSource('/stream?include=players,score');
-stream.onmessage = m => {
-  const s = JSON.parse(m.data);
-  if (!s.supported) { $('#status').textContent = 'This Game.exe build is not supported.'; return; }
-  if (!s.players) return;
-  if (s.match !== match) { match = s.match; $('#events').textContent = ''; }
-  const first = !players.length;
-  scores = Object.fromEntries(s.score.map(x => [x.id, x]));
-  // Computer players share one name.
-  players = s.players.map(p => ({ ...p, name: p.human ? p.name : `${p.name} ${p.id + 1}` }));
+// ---- Data ----
+async function startMatch(match) {
+  game.loading = true;
+  try {
+    game.types = await load('/types');
+    drawTerrain(await load('/map'));
+    world.frame = game.state.frame;
+    game.history = await load('/history');
+    game.lastEvent = 0; $('#events').textContent = '';
+    addEvents(await load('/events'), true);
+    game.match = match;
+    ui.picked = ui.pickedType = null;
+    const wanted = +new URLSearchParams(location.search).get('player') - 1, list = shown();
+    pickPlayer((list[wanted] ?? list.find(p => p.local) ?? list.find(p => p.buildings) ?? list[0])?.id);
+    if (ui.view === 'tactical') showBase(); else showAll();
+    drawView();
+  } finally { game.loading = false; }
+}
+
+function pickPlayer(id) {
+  ui.player = id; ui.pickedType = null;
+  const p = focus();
+  if (p) { wasLow = p.power_drain > p.power; wasReady = new Set(p.superweapons.filter(s => s.ready).map(s => s.name)); }
+  drawSidebar();
+}
+
+function setLink(state, text) { $('#link').dataset.state = state; $('#link span').textContent = text; }
+function setStandby(reason) { $('#standby').hidden = !reason; if (reason) $('#reason').textContent = reason; }
+
+function accept(s) {
+  if (!s.supported) { setLink('lost', 'Unknown build'); return setStandby('This Game.exe build is not supported.'); }
+  if (!s.players?.length) { setLink('paused', 'No match'); return setStandby('Start a match in the game.'); }
   const live = s.in_game && s.age_ms < 1500;
-  $('#status').textContent = `${s.title || s.map}, ${clock(s.frame)}, ${live ? 'live' : 'paused'}`;
-  drawPlayers();
-  if (first) refresh();
+  setLink(live ? 'live' : 'paused', live ? 'Live' : 'Paused');
+  game.state = s;
+  game.scores = Object.fromEntries(s.score.map(x => [x.id, x]));
+  // Computer players share one name.
+  game.players = s.players.map(p => ({ ...p, name: p.human ? p.name : `${p.name} ${p.id + 1}` }));
+  const old = game.byId;
+  game.byId = new Map(s.objects.map(o => [o.id, o]));
+  for (const o of s.objects) {
+    const before = old.get(o.id);
+    if (!before || s.match !== game.match) continue;
+    const dx = o.position[0] - before.position[0], dy = o.position[1] - before.position[1];
+    o.from = Math.hypot(dx, dy) < 2000 ? before.position : undefined;
+    o.heading = dx || dy ? Math.atan2((dx + dy) / 2, dx - dy) : before.heading;
+  }
+  game.objects = s.objects;
+  game.stamp = performance.now();
+  $('#place').textContent = `${s.title || s.map}, ${s.game_type}, ${clock(s.frame)}`;
+  $('#stats').textContent = `${s.objects.length} objects, read in ${s.build_us} µs, ${(s.recorded_bytes / 1e6).toFixed(1)} MB recorded`;
+  setStandby('');
+  if (s.match !== game.match) { if (!game.loading) startMatch(s.match).catch(console.error); return; }
+  drawSidebar(); drawCard(); watchBase();
+  if (ui.view === 'forces') drawForces();
+}
+
+async function refresh() {
+  if (game.match === null || game.loading) return;
+  addEvents(await load(`/events?since=${game.lastEvent}`));
+  if (ui.view === 'intel') { game.history = await load('/history'); drawIntel(); }
+  if (ui.view === 'database') drawDatabase();
+  // The server redraws maps every 225 frames.
+  if (game.state.frame - world.frame >= 225) { world.frame = game.state.frame; drawTerrain(await load('/map')); }
+}
+
+function drawView() {
+  if (game.match === null) return;
+  if (ui.view === 'intel') drawIntel();
+  if (ui.view === 'forces') drawForces();
+  if (ui.view === 'database') drawDatabase();
+}
+function pickView(name) {
+  ui.view = ['tactical', 'intel', 'forces', 'database'].includes(name) ? name : 'tactical';
+  $$('.view').forEach(v => v.hidden = v.id !== 'view-' + ui.view);
+  $$('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.view === ui.view));
+  if (location.hash.slice(1) !== ui.view) history.replaceState(null, '', '#' + ui.view);
+  if (ui.view === 'intel' && game.match !== null) load('/history').then(h => { game.history = h; drawIntel(); }).catch(() => {});
+  drawView();
+}
+
+// ---- Input ----
+let drag = null;
+field.onpointerdown = e => { field.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, cx: camera.x, cy: camera.y, moved: false }; };
+field.onpointermove = e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.hypot(dx, dy) > 4) { drag.moved = true; field.classList.add('drag'); }
+  if (drag.moved) moveCamera(drag.cx - dx / camera.zoom, drag.cy - dy / camera.zoom);
 };
-stream.onerror = () => { $('#status').textContent = 'The game is not running.'; };
-setInterval(() => refresh().catch(() => {}), 3000);
+field.onpointerup = e => {
+  field.classList.remove('drag');
+  if (drag && !drag.moved) {
+    const r = field.getBoundingClientRect(), [x, y] = toWorld(e.clientX - r.left, e.clientY - r.top);
+    let best = null, near = Math.max(16, 14 / camera.zoom);
+    for (const o of game.objects) {
+      const [a, b] = middleOf(o), reach = o.kind === 'building' ? Math.max(...(typeOf(o.type).size ?? [1, 1])) * HW * .7 : 0, d = Math.max(0, Math.hypot(a - x, (b - y) * 1.6) - reach) + (o.kind === 'building' ? 4 : 0);
+      if (d < near) { near = d; best = o; }
+    }
+    ui.picked = best?.id ?? null; ui.pickedType = null;
+    drawCard(); drawSidebar();
+  }
+  drag = null;
+};
+field.onpointercancel = () => { drag = null; };
+field.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = field.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, [x, y] = toWorld(sx, sy);
+  const zoom = Math.min(5, Math.max(fitZoom() * .9, camera.zoom * Math.exp(-e.deltaY * .0015)));
+  moveCamera(x - (sx - field.clientWidth / 2) / zoom, y - (sy - field.clientHeight / 2) / zoom, zoom);
+}, { passive: false });
+
+function radarJump(e) {
+  if (!world.image) return;
+  const r = radar.getBoundingClientRect(), { k, dx, dy } = radarScale();
+  if (ui.view !== 'tactical') pickView('tactical');
+  moveCamera((e.clientX - r.left - dx) / k + world.x0, (e.clientY - r.top - dy) / k + world.y0);
+}
+radar.onpointerdown = e => { radar.setPointerCapture(e.pointerId); radarJump(e); };
+radar.onpointermove = e => { if (e.buttons) radarJump(e); };
+
+const toggle = name => { ui[name] = !ui[name]; $('#' + name).setAttribute('aria-pressed', ui[name]); };
+let typeStep = 0;
+document.addEventListener('click', e => {
+  const b = e.target.closest('button, tr[data-id]');
+  if (!b) return;
+  if (b.dataset.view) pickView(b.dataset.view);
+  else if (b.dataset.player) { pickPlayer(+b.dataset.player); drawView(); }
+  else if (b.dataset.kind) { ui.tab = b.dataset.kind; drawSidebar(); }
+  else if (b.dataset.type) {
+    // Repeated clicks step through them.
+    typeStep = ui.pickedType === b.dataset.type ? typeStep + 1 : 0;
+    const all = game.objects.filter(o => o.house === ui.player && o.type === b.dataset.type);
+    ui.pickedType = b.dataset.type; ui.picked = all.length ? all[typeStep % all.length].id : null;
+    if (all.length) { if (ui.view !== 'tactical') pickView('tactical'); showCell(all[typeStep % all.length].cell); }
+    drawSidebar(); drawCard();
+  }
+  else if (b.dataset.cell) { pickView('tactical'); showCell(b.dataset.cell.split(',').map(Number)); }
+  else if (b.dataset.id) { const o = game.byId.get(+b.dataset.id); if (o) { ui.picked = o.id; ui.pickedType = null; pickView('tactical'); showCell(o.cell); drawCard(); } }
+  else if (b.dataset.sort) { const [name, key] = b.dataset.sort.split(':'), s = ui.sort[name]; ui.sort[name] = [key, s[0] === key ? -s[1] : 1]; drawView(); }
+  else if ('close' in b.dataset) { ui.picked = ui.pickedType = null; drawCard(); drawSidebar(); }
+  else if (b.id === 'fit') showAll();
+  else if (b.id === 'home') showBase();
+  else if (b.id === 'follow' || b.id === 'sight') toggle(b.id);
+  else if (b.id === 'voice') { toggle('voice'); if (ui.voice) say('EVA online.'); else window.speechSynthesis?.cancel(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.matches?.('input, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const list = shown(), step = 60 / camera.zoom, key = e.key.toLowerCase();
+  if (+key && list[key - 1]) { pickPlayer(list[key - 1].id); drawView(); }
+  else if (key === 'f') showAll();
+  else if (key === 'h') showBase();
+  else if (key === 'a') toggle('follow');
+  else if (key === 's') toggle('sight');
+  else if (key === 'escape') { ui.picked = ui.pickedType = null; drawCard(); drawSidebar(); }
+  else if (key.startsWith('arrow') && ui.view === 'tactical') { e.preventDefault(); moveCamera(camera.x + ({ arrowleft: -step, arrowright: step }[key] ?? 0), camera.y + ({ arrowup: -step, arrowdown: step }[key] ?? 0)); }
+});
+$$('.filters input, .filters select').forEach(i => i.addEventListener('input', () => { if (i.id === 'owner') ui.owner = i.value; drawView(); }));
+addEventListener('hashchange', () => pickView(location.hash.slice(1)));
+
+const stream = new EventSource('/stream?include=players,objects,score');
+stream.onmessage = m => accept(JSON.parse(m.data));
+// Match numbers restart with the game.
+stream.onerror = () => { game.match = null; setLink('lost', 'No signal'); setStandby('The game is not running.'); };
+pickView(location.hash.slice(1));
+setInterval(() => refresh().catch(console.error), 1000);
+requestAnimationFrame(animate);
 </script>
 </html>
